@@ -273,7 +273,7 @@ export function build(seed, r, style, variant = 1) {
     if (c.frame.includes('synchro')) return tuner >= 2;
     if (c.frame.includes('xyz')) return (lv.get(c.lv) || 0) >= 5 || use[c.i] > .35;
     if (c.frame.includes('link')) return c.year <= ERAS[r.era][0] && mon >= 12;
-    if (c.frame.includes('fusion')) return c.rel.some(j => main.has(j)) || c.rela.some(a => archs.has(a)) || (fuse >= 1 && use[c.i] > .25);
+    if (c.frame.includes('fusion')) return c.rel.some(j => main.has(j)) || c.rela.some(a => { let k = 0; for (const [i, n] of main) if (C[i].arch === a) k += n; return k >= 4; }) || (fuse >= 1 && use[c.i] > .25);
     return true;
   }
   refresh();
