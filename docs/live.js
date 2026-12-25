@@ -38,6 +38,14 @@ export function translate(q) {
   const l = q.toLowerCase(), c = DB.cards.filter(c => c.de.toLowerCase().includes(l) && !c.en.toLowerCase().includes(l)).sort((a, b) => DB.df[b.i] - DB.df[a.i])[0];
   return c ? (c.arch ? DB.arch[c.arch] : c.en) : q;
 }
+/** Decks einer Figur aus der Serie, live und aus der Beispielsammlung. */
+export async function characterDecks(c) {
+  const good = d => c[3].test(d.name) && !(c[5] && c[5].test(d.name.replace(c[0], '')));
+  const l = await Promise.all([{ q: c[1], fmt: 4, sort: 'views', page: 0 }, { q: c[1], fmt: '', sort: 'views', page: 0 }].map(q => get('ygopro', q).catch(() => [])));
+  const m = new Map(l.flat().map(fromYgopro).filter(d => d && good(d)).map(d => [d.id, d]));
+  for (const d of DB.decks) if (good(d) && !m.has('y' + d.num)) m.set('y' + d.num, d);
+  return [...m.values()];
+}
 // Welche Kategorien enthalten am ehesten Decks dieser Stärke?
 const likely = pw => pw <= 20 ? [5, 4, 6] : pw <= 40 ? [6, 4, 3] : pw <= 65 ? [2, 4, 1] : pw <= 85 ? [1, 7, 2] : [0, 7, 1];
 

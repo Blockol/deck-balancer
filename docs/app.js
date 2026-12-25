@@ -1,5 +1,6 @@
 import * as E from './engine.js';
 import * as L from './live.js';
+import * as W from './wish.js';
 const { DB } = E, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fd.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('fd.' + k, JSON.stringify(v)); } catch { toast('Dein Browser erlaubt kein Speichern.'); } } };
@@ -127,25 +128,55 @@ function addCard(i, k) {
   const c = DB.cards[i], m = c.extra ? deck.extra : deck.main, n = (m.get(i) || 0) + k;
   if (n > 3) return toast('Höchstens 3 Kopien pro Karte.');
   if (n <= 0) { m.delete(i); pins.delete(i); } else { m.set(i, n); if (k > 0) pins.add(i); }
-  based = null; saveDeckState(); render();
+  based = null; note = null; saveDeckState(); render();
 }
 
 // ------------------------------------------------------------ Deck bauen
 const only = (m, s) => new Map([...m].filter(([i]) => s.has(i)));
-function runBuild(next) {
-  const st = E.parseStyle(styleText);
+let wishPins = new Set(), note = null, building = false;
+async function runBuild(next) {
+  if (building) return;
+  const w = W.parseWish(styleText), wasFull = E.size(deck.main) >= 40;
   variant = next ? variant + 1 : 1;
-  const full = E.size(deck.main) >= 40;
-  if (!next && !full) for (const i of E.all(deck)) pins.add(i);
+  for (const i of wishPins) pins.delete(i); // Karten aus dem vorigen Wunsch sind nicht dauerhaft fest
+  wishPins = new Set();
+  if (!next && !wasFull) for (const i of E.all(deck)) if (!w.char || E.size(deck.main) < 20) pins.add(i);
+  let start = null, src = null;
+  if (w.char) {
+    building = true; const b = $('#go'); if (b) { b.disabled = true; b.textContent = `Suche Decks von ${w.char[2]} …`; }
+    const t = E.target(rules), l = (await L.characterDecks(w.char)).map(d => [d, E.distance(d, t) + E.deckProblems(d, rules).length * .25 - Math.log10(1 + d.views) * .35]).sort((x, y) => x[1] - y[1]).slice(0, 8);
+    building = false;
+    if (l.length) { src = l[(variant - 1) % l.length][0]; start = src; if (wasFull) pins = new Set(); }
+    else { const k = DB.arch.indexOf(w.char[4]); if (k > 0) w.style.archs.add(k); w.style.any = true; }
+  } else if (wasFull && w.changes) { // vorhandenes Deck umbauen
+    start = { main: new Map(deck.main), extra: new Map(deck.extra) };
+    if ([...E.all(deck)].every(i => pins.has(i))) pins = new Set();
+  }
   const seed = { main: only(deck.main, pins), extra: only(deck.extra, pins) };
-  const r = E.build(seed, rules, st, variant);
-  deck = { name: deck.name, main: r.main, extra: r.extra };
-  const src = r.baseDeck || r.based[0];
-  if (deck.name === 'Neues Deck' || deck.auto || based) { const f = [...pins][0]; deck.name = f !== undefined ? `Deck mit ${DB.cards[f].de}` : src ? themeName(deck) : deck.name; }
-  based = [...new Set([r.baseDeck, ...r.based].filter(Boolean))].slice(0, 3);
-  saveDeckState(); render();
+  for (const i of w.remove) { seed.main.delete(i); seed.extra.delete(i); pins.delete(i); }
+  for (const [i, n] of w.add) { const m = DB.cards[i].extra ? seed.extra : seed.main; m.set(i, Math.max(n, m.get(i) || 0)); if (!pins.has(i)) wishPins.add(i); pins.add(i); }
+  const r = E.build(seed, rules, w.style, variant, { start, avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw });
+  const old = deck; deck = { name: deck.name, main: r.main, extra: r.extra };
+  if (w.char) deck.name = `${w.char[2]}-Deck${w.changes || w.style.any ? ', angepasst' : ''}`;
+  else if (!start && (deck.name === 'Neues Deck' || based)) { const f = [...pins][0]; deck.name = f !== undefined ? `Deck mit ${DB.cards[f].de}` : themeName(deck); }
+  based = start && !src ? based || [] : [...new Set([src, r.baseDeck, ...(src ? [] : r.based)].filter(Boolean))].slice(0, 3);
+  note = { cx: w.cx, pw: w.pw, diff: start ? difference(start, deck) : null, from: src ? src.name : 'deinem Deck' };
+  saveDeckState(); if (tab !== 'build') return; render();
   if (innerWidth <= 860) $('.deckhead').scrollIntoView({ block: 'start' });
   if (!E.inBand(r, rules)) toast('Mit diesen Vorgaben komme ich nicht ganz in den Zielbereich.');
+}
+function difference(a, b) {
+  const plus = [], minus = [];
+  for (const k of ['main', 'extra']) for (const i of new Set([...a[k].keys(), ...b[k].keys()])) { const d = (b[k].get(i) || 0) - (a[k].get(i) || 0); if (d > 0) plus.push([i, d]); if (d < 0) minus.push([i, -d]); }
+  return { plus, minus };
+}
+function noteHtml() {
+  if (!note) return '';
+  const l = q => q.map(([i, n]) => `${n}× ${esc(DB.cards[i].de)}`).join(', '), d = note.diff; let h = '';
+  if (d) h += d.plus.length + d.minus.length ? `<details><summary>Änderungen gegenüber „${esc(note.from)}“: ${d.plus.reduce((s, x) => s + x[1], 0)} dazu, ${d.minus.reduce((s, x) => s + x[1], 0)} raus</summary>${d.plus.length ? `<p class="hint"><strong>Dazu:</strong> ${l(d.plus)}</p>` : ''}${d.minus.length ? `<p class="hint"><strong>Raus:</strong> ${l(d.minus)}</p>` : ''}</details>` : `<p class="hint">Unverändert übernommen: „${esc(note.from)}“.</p>`;
+  const up = [note.pw > 0 && rules.pw < 10 && ['pw', 1, 'Stärke', rules.pw + 1], note.pw < 0 && rules.pw > 1 && ['pw', -1, 'Stärke', rules.pw - 1], note.cx > 0 && rules.cx < 5 && ['cx', .5, 'Komplexität', rules.cx + .5], note.cx < 0 && rules.cx > 1 && ['cx', -.5, 'Komplexität', rules.cx - .5]].filter(Boolean);
+  if (up.length) h += `<p class="hint">Das Deck geht jetzt bis an den Rand eures Regelcodes, damit es fair bleibt. Reicht dir das nicht, ändere den Code und schick ihn deinem Freund neu:</p><div class="row">${up.map(u => `<button data-raise="${u[0]}" data-by="${u[1]}">${u[2]} auf ${num(u[3], u[3] % 1 ? 1 : 0)} setzen</button>`).join('')}</div>`;
+  return h ? `<div class="note">${h}</div>` : '';
 }
 function themeName(d) {
   const a = new Map(); for (const [i, n] of d.main) { const k = DB.cards[i].arch; if (k) a.set(k, (a.get(k) || 0) + n); }
@@ -162,27 +193,35 @@ function hits() {
   e.innerHTML = l.map(c => { const p = E.cardProblem(c, rules), n = (c.extra ? deck.extra : deck.main).get(c.i) || 0; return `<div class="hit"><img src="img/${c.id}.webp" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><button class="info" data-card="${c.i}"><b>${esc(c.de)}</b><small>${c.de !== c.en ? esc(c.en) : ''} ${p ? `<span class="why">${esc(p)}</span>` : ''}</small></button><button data-add="${c.i}" aria-label="${esc(c.de)} hinzufügen">${n ? n + '×' : '+'}</button></div>`; }).join('') || (query.trim().length > 1 ? '<p class="hint">Keine Karte gefunden. Deutsche und englische Namen funktionieren.</p>' : '');
 }
 function viewBuild() {
-  const n = E.size(deck.main), has = n + E.size(deck.extra) > 0, v = E.rate(deck), st = E.parseStyle(styleText);
+  const n = E.size(deck.main), has = n + E.size(deck.extra) > 0, v = E.rate(deck), st = W.parseWish(styleText);
   $('#main').innerHTML = `<div class="split"><div class="side">
-    <section><h2>Assistent</h2><label for="style" class="hint">Welchen Spielstil möchtest du? Stil, Typ, Eigenschaft oder Thema genügen als Stichwort.</label>
-      <textarea id="style" placeholder="z. B. aggressives Drachendeck mit Fusion">${esc(styleText)}</textarea><p id="understood" class="hint">${under(st)}</p>
-      <div class="row"><button class="primary" id="go">${n >= 40 ? 'Neu ausfüllen' : has ? 'Deck auffüllen' : 'Deck erstellen'}</button>${n >= 40 ? '<button id="next">Andere Variante</button>' : ''}</div></section>
+    <section><h2>Assistent</h2><label for="style" class="hint">Beschreibe dein Wunschdeck: Figur, Spielstil oder Thema, dazu Änderungen wie „mit Spiegelkraft“, „ohne Kuriboh“, „mehr Zauberkarten“ oder „turniertauglicher“.</label>
+      <textarea id="style" placeholder="z. B. das Deck von Kaiba, aber mit Spiegelkraft und mehr Zauberkarten">${esc(styleText)}</textarea><p id="understood" class="hint">${under(st)}</p>
+      <div class="row"><button class="primary" id="go">${goLabel(st)}</button>${n >= 40 ? '<button id="next">Andere Variante</button>' : ''}</div></section>
     <section><h2>Karten hinzufügen</h2><input type="search" id="q" placeholder="Kartenname, deutsch oder englisch" aria-label="Karte suchen" value="${esc(query)}"><div class="results" id="hits"></div></section>
     <section><h2>Deck einfügen</h2><label for="imp" class="hint">Omega-Code, YDKE, YDK-Inhalt oder Kartenliste</label><textarea id="imp"></textarea><div class="row"><button id="doimp">Einfügen</button></div></section>
   </div><div>${has ? `<div class="deckhead"><input id="dname" type="text" value="${esc(deck.name)}" aria-label="Name des Decks" maxlength="60"><div class="row"><button id="clear">Leeren</button></div></div>
-    <div class="meters">${meters(v)}${verdict(deck, v)}</div>${zones(deck, pins)}${exportRow}
-    <p class="hint based">Karten mit „fest“ bleiben beim Auffüllen erhalten.${based && based.length ? ` Vorbild waren echte Decks: ${based.map(d => `<a href="https://ygoprodeck.com/deck/${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a>`).join(', ')}.` : ''}</p>`
+    <div class="meters">${meters(v)}${verdict(deck, v)}</div>${noteHtml()}${zones(deck, pins)}${exportRow}
+    <p class="hint based">Karten mit „fest“ bleiben beim Auffüllen erhalten.${based && based.length ? ` Vorbild waren echte Decks: ${based.map(d => `<a href="${esc(linkOf(d))}" target="_blank" rel="noopener">${esc(d.name)}</a>`).join(', ')}.` : ''}</p>`
     : `<div class="empty"><h2>Noch keine Karten</h2><p>Lege ein paar Lieblingskarten hinein und lass den Assistenten den Rest auffüllen. Oder beschreibe nur einen Spielstil und starte direkt.</p></div>`}</div></div>`;
   hits();
   $('#q').oninput = e => { query = e.target.value; hits(); };
-  $('#style').oninput = e => { styleText = e.target.value; $('#understood').innerHTML = under(E.parseStyle(styleText)); saveDeckState(); };
+  $('#style').oninput = e => { styleText = e.target.value; const w = W.parseWish(styleText); $('#understood').innerHTML = under(w); $('#go').textContent = goLabel(w); saveDeckState(); };
   $('#go').onclick = () => runBuild(false); if ($('#next')) $('#next').onclick = () => runBuild(true);
-  if ($('#dname')) $('#dname').onchange = e => { deck.name = e.target.value.trim() || 'Neues Deck'; based = null; saveDeckState(); };
-  if ($('#clear')) $('#clear').onclick = () => { if (confirm('Alle Karten aus diesem Deck entfernen?')) { deck = { name: 'Neues Deck', main: new Map(), extra: new Map() }; pins.clear(); based = null; saveDeckState(); render(); } };
+  if ($('#dname')) $('#dname').onchange = e => { deck.name = e.target.value.trim() || 'Neues Deck'; based = null; note = null; saveDeckState(); };
+  if ($('#clear')) $('#clear').onclick = () => { if (confirm('Alle Karten aus diesem Deck entfernen?')) { deck = { name: 'Neues Deck', main: new Map(), extra: new Map() }; pins.clear(); based = null; note = null; saveDeckState(); render(); } };
   $('#doimp').onclick = async () => { try { const d = await E.parseDeck($('#imp').value); load(d, 'Importiertes Deck'); if (d.unknown.length) toast(`Nicht erkannt: ${d.unknown.slice(0, 3).join(', ')}`); } catch (e) { toast(e.message.startsWith('D') ? e.message : 'Diesen Code konnte ich nicht lesen.'); } };
 }
-const under = s => (s.any ? `Verstanden: ${esc(s.words.join(', '))}.` : styleText.trim() ? 'Dazu erkenne ich kein Stichwort. Versuch es mit z. B. Kontrolle, Burn, Zombies oder Blue-Eyes.' : '') + (s.level ? ' Wie einfach oder stark das Deck wird, bestimmen die Regler oben, damit es für euch beide gleich bleibt.' : '');
-function load(d, name) { deck = { name: name || d.name, main: new Map(d.main), extra: new Map(d.extra) }; pins = new Set(E.all(deck)); based = null; saveDeckState(); $('#dlg').close(); go('build'); }
+const goLabel = w => w.char ? `${w.char[2]}-Deck ${w.changes || w.style.any ? 'anpassen' : 'holen'}` : E.size(deck.main) >= 40 ? (w.changes ? 'Deck anpassen' : 'Neu ausfüllen') : E.size(deck.main) ? 'Deck auffüllen' : 'Deck erstellen';
+function under(w) {
+  const n = i => esc(DB.cards[i].de), l = [];
+  if (w.char) l.push(`Deck von ${esc(w.char[2])}`);
+  if (w.add.size) l.push('dazu ' + [...w.add].map(([i, k]) => `${k}× ${n(i)}`).join(', '));
+  if (w.remove.size) l.push('ohne ' + [...w.remove].map(n).join(', '));
+  l.push(...w.words, ...w.style.words.map(esc));
+  return (l.length ? `Verstanden: ${l.join('; ')}.` : styleText.trim() ? 'Dazu erkenne ich nichts. Versuch es mit z. B. Kaiba, Kontrolle, Zombies oder Blue-Eyes.' : '') + (w.unknown.length ? ` <span class="bad">Karte nicht gefunden: ${esc(w.unknown.join(', '))}.</span>` : '');
+}
+function load(d, name) { deck = { name: name || d.name, main: new Map(d.main), extra: new Map(d.extra) }; pins = new Set(E.all(deck)); based = null; note = null; saveDeckState(); $('#dlg').close(); go('build'); }
 
 // ------------------------------------------------------------ Decks finden (live)
 let live = null, liveKey = '', liveRun = 0, shown = [];
@@ -294,7 +333,8 @@ function render() {
   if (!ready) return;
   $('#main').onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const s = b.dataset;
-    if (s.card) openCard(+s.card, tab === 'build'); if (s.add) addCard(+s.add, 1); if (s.x) exportDeck(s.x, deck); if (s.deck) openDeck(shown[+s.deck]);
+    if (s.card) openCard(+s.card, tab === 'build'); if (s.add) addCard(+s.add, 1); if (s.x) exportDeck(s.x, deck);
+    if (s.raise) { change({ [s.raise]: rules[s.raise] + +s.by }); runBuild(false); } if (s.deck) openDeck(shown[+s.deck]);
   };
   const y = scrollY; ({ build: viewBuild, find: viewFind, check: viewCheck, mine: viewMine })[tab](); scrollTo(0, y);
 }

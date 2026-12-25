@@ -140,7 +140,7 @@ export function parseStyle(text) {
     for (const k in f) s.flags[k] = (s.flags[k] || 0) + f[k];
     q.forEach((v, j) => { s.quota[j] += v; });
   }
-  const archs = DB.arch.map((a, i) => [a.toLowerCase(), i]).filter(([a]) => a.length > 3);
+  const archs = DB.arch.map((a, i) => [a.toLowerCase(), i]).filter(([a]) => a.length > 3 && !/^(fusion|ritual|synchro|xyz|link|pendulum)$/.test(a));
   const esc = a => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let rest = t;
   const add = n => { const i = DB.arch.indexOf(n); if (i > 0 && !s.archs.has(i)) { s.archs.add(i); s.words.push(n); } };
@@ -169,10 +169,15 @@ function styleScore(c, s) {
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 /** Füllt ein Deck auf. seed = {main, extra} mit festen Karten, style = parseStyle(...), variant = Zahl für andere Ergebnisse. */
-export function build(seed, r, style, variant = 1) {
+export function build(seed, r, style, variant = 1, opt = {}) {
+  // opt: start = Deck, das umgebaut wird; avoid = Karten, die nicht hinein sollen; quota, cx, pw = Wünsche
   const C = DB.cards, F = DB.F, T = target(r), rand = rng(variant * 7919 + 13);
   const main = new Map(seed.main), extra = new Map(seed.extra), fixed = new Set(all(seed));
-  const ok = C.map(c => c.real && !cardProblem(c, r));
+  const avoid = opt.avoid || new Set(), wish = opt.quota || [0, 0, 0], start = opt.start;
+  // „stärker“ oder „einfacher“ zielt auf den Rand des vereinbarten Bereichs, nie darüber hinaus
+  if (opt.cx) { T.cx = Math.min(5, Math.max(1, T.cx + opt.cx * T.dcx * .6)); T.dcx *= .5; }
+  if (opt.pw) { T.pw = Math.min(100, Math.max(0, T.pw + opt.pw * T.dpw * .6)); T.dpw *= .5; }
+  const ok = C.map(c => c.real && !cardProblem(c, r) && !avoid.has(c.i));
   const sScore = C.map(c => style.any ? styleScore(c, style) : 0);
   const noise = C.map(() => rand());
   const wantPw = offScale(DB.pwCuts, T.pw, 0, 100), wantCx = offScale(DB.cxCuts, T.cx, 1, 5);
@@ -181,7 +186,7 @@ export function build(seed, r, style, variant = 1) {
   const anchor = new Map();
   for (const i of fixed) anchor.set(i, 3);
   let baseDeck = null;
-  if (!fixed.size) {
+  if (start) { for (const i of all(start)) if (ok[i] && !anchor.has(i)) anchor.set(i, .8); } else if (!fixed.size) {
     const ranked = DB.decks.map(d => {
       let st = 0, bad = 0, n = 0;
       for (const m of [d.main, d.extra]) for (const [i, k] of m) { st += sScore[i] * k; n += k; if (!ok[i]) bad += k; }
@@ -222,13 +227,14 @@ export function build(seed, r, style, variant = 1) {
     }
     if (W) { for (const [d] of near) for (const i of all(d)) if (copies[i] >= 0 && use[i] > 0) { copies[i] = -copies[i] / use[i]; }
       for (let i = 0; i < C.length; i++) if (use[i]) { copies[i] = Math.abs(copies[i]); use[i] /= W; }
-      const s = q[0] + q[1] + q[2]; quota = q.map((v, j) => v / s * 40 + style.quota[j]);
+      const s = q[0] + q[1] + q[2]; if (!start) quota = q.map((v, j) => v / s * 40 + style.quota[j] + wish[j]);
       quota[0] = Math.max(12, quota[0]); quota[1] = Math.max(4, quota[1]); quota[2] = Math.max(0, quota[2]); }
   }
   const value = c => {
     const i = c.i;
     let v = use[i] * 6 + sScore[i] * .55 + noise[i] * .5;
     if (linked.has(i)) v += 2.5;
+    if (start && (start.main.has(i) || start.extra.has(i))) v += 2;
     if (aSum) { const own = archs.get(c.arch); if (own) v += 2.2 * own / aSum; for (const a of c.rela) if (archs.has(a)) { v += 1.6 * archs.get(a) / aSum; break; } }
     for (const j of c.rel) if (main.has(j) || extra.has(j)) { v += .8; break; }
     if (c.arch && !archs.has(c.arch) && use[i] < .15) v -= 1.2;       // fremde Themen meiden
@@ -247,7 +253,26 @@ export function build(seed, r, style, variant = 1) {
   };
   function counts() { const q = [0, 0, 0]; let h = 0; for (const [i, n] of main) { q[C[i].kind] += n; if (heavy(C[i])) h += n; } return { q, h }; }
 
-  const goal = Math.max(40, Math.min(60, size(main)));
+  // Markenkarten eines vorhandenen Decks (auf die viele andere Karten verweisen) bleiben immer drin
+  const keep = new Set();
+  if (start) {
+    const m = new Map(); for (const i of all(start)) for (const j of C[i].rel) if (start.main.has(j)) m.set(j, (m.get(j) || 0) + 1);
+    [...m].filter(x => x[1] >= 3 && !C[x[0]].kind).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(x => keep.add(x[0]));
+  }
+  let goal = Math.max(40, Math.min(60, size(main)));
+  if (start) {
+    goal = Math.max(goal, Math.min(60, size(start.main)));
+    for (const [from, to] of [[start.main, main], [start.extra, extra]]) for (const [i, n] of from) if (ok[i] && !to.has(i)) to.set(i, Math.min(n, C[i].ban[r.ban]));
+    refresh();
+    const s0 = [0, 0, 0]; for (const [i, n] of start.main) s0[C[i].kind] += n;
+    const plus = wish.map(Boolean), free = [0, 1, 2].filter(j => !plus[j]), net = wish[0] + wish[1] + wish[2];
+    const freeSum = free.reduce((a, j) => a + s0[j], 0) || 1, f = goal / (size(start.main) || goal);
+    quota = s0.map((v, j) => Math.max(0, v * f + (plus[j] ? wish[j] : -net * v / freeSum)));
+    const cut = (m, test) => { let w = null, wv = 1e9; for (const i of m.keys()) if (!fixed.has(i) && !keep.has(i) && test(C[i])) { const v = value(C[i]); if (v < wv) { wv = v; w = i; } } if (w === null) return false; const n = m.get(w); n > 1 ? m.set(w, n - 1) : m.delete(w); return true; };
+    if (wish.some(Boolean)) for (let k = 0; k < 3; k++) while (counts().q[k] > quota[k] + .5 && cut(main, c => c.kind === k));
+    while (size(main) > goal && cut(main, () => true));
+    while (size(extra) > 15 && cut(extra, () => true));
+  }
   let guard = 0;
   while (size(main) < goal && guard++ < 60) {
     if (guard % 4 === 1) refresh();
@@ -258,7 +283,7 @@ export function build(seed, r, style, variant = 1) {
       if (heavy(c) && h >= 6) continue;
       let v = value(c);
       const over = q[c.kind] + 1 - quota[c.kind];
-      if (over > 0) v -= over * .8;
+      if (over > 0) v -= over * (wish.some(Boolean) ? 3 : .8);
       if (v > bv) { bv = v; best = c; }
     }
     if (!best) break;
@@ -279,27 +304,28 @@ export function build(seed, r, style, variant = 1) {
   refresh();
   const pool = C.filter(c => c.extra && ok[c.i] && !extra.has(c.i) && (use[c.i] > .04 || sScore[c.i] > 1.4 || archs.has(c.arch)) && summonable(c)).map(c => [c, value(c)]).sort((a, b) => b[1] - a[1]);
   let avgX = 0, W = 0; for (const [d, w] of near) { avgX += w * size(d.extra); W += w; }
-  const wantX = Math.min(15, Math.round(style.mech & ~2 ? Math.max(12, avgX / (W || 1)) : avgX / (W || 1)));
+  const wantX = start ? Math.max(size(extra), Math.min(15, size(start.extra))) : Math.min(15, Math.round(style.mech & ~2 ? Math.max(12, avgX / (W || 1)) : avgX / (W || 1)));
   for (const [c] of pool) { const room = wantX - size(extra); if (room <= 0) break; extra.set(c.i, Math.max(1, Math.min(Math.round(copies[c.i]) || 1, limit(c), room))); }
 
   // Feinabstimmung: Karten tauschen, bis Komplexität und Stärke im Zielbereich liegen
   const err = d => { const v = rate(d); return Math.max(0, Math.abs(v.cx - T.cx) / T.dcx - .7) + Math.max(0, Math.abs(v.pw - T.pw) / T.dpw - .7); };
   const cand = C.filter(c => !c.extra && ok[c.i] && usable(c)).map(c => [c, value(c)]).sort((a, b) => b[1] - a[1]).slice(0, 700);
   const deck = { main, extra };
+  const gain = start ? 40 : 12;
   let swaps = 0;
   while (err(deck) > 0 && swaps < 45) {
     const e0 = err(deck); let best = null, bs = 0;
     const { h } = counts();
     for (const m of [main, extra]) for (const [i, n] of [...m]) {
-      if (fixed.has(i)) continue;
+      if (fixed.has(i) || keep.has(i)) continue;
       const c = C[i], loss = value(c);
       m.delete(i);
-      if (m === extra) { const g = (e0 - err(deck)) * 12 - Math.max(0, loss) * .5; if (g > bs) { bs = g; best = [m, i, null, 0]; } }
+      if (m === extra) { const g = (e0 - err(deck)) * gain - Math.max(0, loss) * .5; if (g > bs) { bs = g; best = [m, i, null, 0]; } }
       const opts = m === extra ? pool : cand;
       for (const [o, v] of opts) {
         if (o.i === i || m.has(o.i) || o.kind !== c.kind || limit(o) < n || (heavy(o) && !heavy(c) && h + n > 6)) continue;
         m.set(o.i, n);
-        const g = (e0 - err(deck)) * 12 - Math.max(0, loss - v) * .6;
+        const g = (e0 - err(deck)) * gain - Math.max(0, loss - v) * .6;
         m.delete(o.i);
         if (g > bs) { bs = g; best = [m, i, o.i, n]; }
       }
@@ -309,7 +335,7 @@ export function build(seed, r, style, variant = 1) {
     best[0].delete(best[1]); if (best[2] !== null) best[0].set(best[2], best[3]);
     swaps++;
   }
-  for (const i of [...extra.keys()]) if (!fixed.has(i) && !summonable(C[i])) extra.delete(i);
+  for (const i of [...extra.keys()]) if (!fixed.has(i) && !(start && start.extra.has(i)) && !summonable(C[i])) extra.delete(i);
   return { main, extra, ...rate(deck), based: near.filter(([d]) => d !== baseDeck).slice(0, 3).map(x => x[0]), baseDeck, swaps };
 }
 

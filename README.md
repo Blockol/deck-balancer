@@ -6,6 +6,7 @@ Ein **Regelcode** (z. B. `DUELL-2SA-HZ0E`) enthält alle Einstellungen. Wer dens
 - `docs/` ist die Website (GitHub Pages, kein Server nötig)
 - `docs/engine.js` enthält Regelcode, Bewertung, Deckbau sowie Import und Export (YDKE, Omega, YDK, Namensliste)
 - `docs/live.js` ist die Live-Decksuche
+- `docs/wish.js` versteht Wünsche wie „Deck von Kaiba mit Spiegelkraft und mehr Zauberkarten“
 - `worker/` ist der Vermittler bei Cloudflare, der die Suche an YGOPRODeck, MasterDuelMeta und YugiohMeta weiterleitet. Hochladen: im Ordner `worker` `npx wrangler deploy`
 - `tools/` holt und berechnet Kartendaten und eine kleine Sammlung Beispieldecks, aus der der Deckbau-Assistent lernt
 

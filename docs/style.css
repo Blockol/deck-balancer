@@ -72,6 +72,7 @@ main { padding-top: 24px; }
 .track b { position: absolute; top: -3px; width: 5px; height: 18px; margin-left: -2px; border-radius: 3px; background: var(--good); }
 .track b.off { background: var(--bad); }
 .verdict { grid-column: 1 / -1; font-size: .94rem; } .good { color: var(--good); } .bad { color: var(--bad); }
+.note { display: grid; gap: 8px; margin: 0 0 6px; }
 .zone { margin-top: 16px; } .zone h3 span { color: var(--muted); font-weight: 400; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 8px; }
 .card { position: relative; padding: 0; border: 0; background: var(--panel2); border-radius: 4px; aspect-ratio: 140/204; overflow: hidden; border-bottom: 3px solid var(--monster); display: block; width: 100%; }
