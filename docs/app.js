@@ -1,0 +1,321 @@
+import * as E from './engine.js';
+import * as L from './live.js';
+const { DB } = E, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fd.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('fd.' + k, JSON.stringify(v)); } catch { toast('Dein Browser erlaubt kein Speichern.'); } } };
+const num = (v, d = 1) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+const DE = { Dragon: 'Drache', Warrior: 'Krieger', Spellcaster: 'Hexer', Fiend: 'Unterweltler', Fairy: 'Fee', Machine: 'Maschine', Insect: 'Insekt', Dinosaur: 'Dinosaurier', Plant: 'Pflanze', Rock: 'Fels', Fish: 'Fisch', 'Sea Serpent': 'Seeschlange', Reptile: 'Reptil', Thunder: 'Donner', Beast: 'Ungeheuer', 'Beast-Warrior': 'Ungeheuer-Krieger', 'Winged Beast': 'Geflügeltes Ungeheuer', Psychic: 'Psi', 'Divine-Beast': 'Göttliches Ungeheuer', DARK: 'FINSTERNIS', LIGHT: 'LICHT', EARTH: 'ERDE', WATER: 'WASSER', FIRE: 'FEUER', DIVINE: 'GÖTTLICH' };
+const PRESETS = [
+  ['Schulhof', { cx: 1, pw: 1, era: 1, ban: 3, mech: 3 }], ['GX-Zeit', { cx: 1.5, pw: 2, era: 2, ban: 0, mech: 3 }],
+  ['5D’s-Zeit', { cx: 2, pw: 3, era: 3, mech: 7 }], ['Entspannt', { cx: 2.5, pw: 4, noFlood: 1 }], ['Ausgeglichen', {}],
+  ['Anspruchsvoll', { cx: 4, pw: 7 }], ['Turnier', { cx: 5, pw: 10, tol: 2 }]];
+const CXT = ['Wie früher: kurze Texte, wenige Effekte.', 'Einfach: einzelne Effekte, gut überschaubar.', 'Mittel: klare Kombos, noch gut zu lesen.', 'Viel Text, viele Reaktionen im gegnerischen Zug.', 'Sehr komplex: lange Kombos, ständig Effekte.'];
+const PWT = ['Uralte Decks ohne starke Kombos.', 'Einfache Themendecks.', 'Solide Spaßdecks.', 'Starke Themendecks mit guten Kombos.', 'Turnierniveau.'];
+
+let rules = { ...E.DEFAULT }, tab = 'build', texts = null, ready = false;
+let deck = { name: 'Neues Deck', main: new Map(), extra: new Map() }, pins = new Set(), based = null, variant = 1, styleText = '', query = '';
+let find = { q: '', fmt: '', sort: 'fit', all: false, vs: null, n: 40 }, duel = ['', ''];
+
+// ------------------------------------------------------------ Hilfen
+let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2600); }
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch { const d = $('#dlg'); d.className = ''; d.innerHTML = `<h2>Zum Kopieren markieren</h2><textarea readonly rows="5" style="margin-top:12px">${esc(text)}</textarea><div class="dlgfoot"><button data-close>Schließen</button></div>`; if (!d.open) d.showModal(); $('textarea', d).select(); }
+}
+const img = c => `<img src="img/${c.id}.webp" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+const tile = (i, n, bad, pin) => { const c = DB.cards[i]; return `<button class="card k${c.kind}${bad ? ' warn' : ''}" data-card="${i}" title="${esc(c.de)}${bad ? ' – ' + esc(bad) : ''}" aria-label="${n}× ${esc(c.de)}"><span class="nm">${esc(c.de)}</span>${img(c)}${n > 1 ? `<span class="n">${n}×</span>` : ''}${pin ? '<span class="pin">fest</span>' : ''}</button>`; };
+const cover = d => [...d.extra.keys(), ...d.main.keys()].sort((a, b) => score(b) - score(a)).slice(0, 2);
+const score = i => { const c = DB.cards[i]; return c.kind ? -1 : c.atk / 1000 + Math.min(DB.idf[i], 6) / 2; };
+const saveDeckState = () => store.set('deck', { name: deck.name, y: E.toYdke(deck), pins: [...pins].map(i => DB.cards[i].id), styleText });
+
+// ------------------------------------------------------------ Regeln
+function setRules(r, keepCode) {
+  rules = r; const code = E.encodeRules(r);
+  if (!keepCode) $('#code').value = code;
+  $('#code').classList.remove('bad');
+  $('#cx').value = r.cx; $('#pw').value = r.pw; $('#cxo').textContent = num(r.cx, r.cx % 1 ? 1 : 0) + ' von 5'; $('#pwo').textContent = r.pw + ' von 10';
+  $('#cxt').textContent = CXT[Math.round(r.cx) - 1]; $('#pwt').textContent = PWT[Math.ceil(r.pw / 2) - 1];
+  for (const k of ['era', 'ban', 'tol']) $('#' + k).value = r[k];
+  for (const k of ['noHand', 'noNeg', 'noFlood']) $('#' + k).checked = !!r[k];
+  $$('#mech input').forEach((e, j) => { e.checked = r.mech >> j & 1; });
+  const s = [E.ERAS[r.era][1], E.BANS[r.ban], 'Genauigkeit: ' + E.TOL[r.tol].n.toLowerCase()];
+  const off = E.MECH.filter((_, j) => !(r.mech >> j & 1)); if (off.length) s.push('ohne ' + off.join(', '));
+  if (r.noHand) s.push('ohne Handtraps'); if (r.noNeg) s.push('ohne Annullieren'); if (r.noFlood) s.push('ohne Dauersperren');
+  $('#moresum').textContent = '– ' + s.join(', ');
+  $$('#presets button').forEach((b, j) => b.classList.toggle('on', E.encodeRules({ ...E.DEFAULT, ...PRESETS[j][1] }) === code));
+  store.set('code', code);
+  const h = new URL(location); h.hash = 'code=' + code; history.replaceState(null, '', h);
+  if (ready) { find.n = 40; render(); }
+}
+const change = o => setRules({ ...rules, ...o });
+function setupRules() {
+  const opt = (id, l) => { $(id).innerHTML = l.map((n, i) => `<option value="${i}">${n}</option>`).join(''); };
+  opt('#era', E.ERAS.map(e => e[1])); opt('#ban', E.BANS); opt('#tol', E.TOL.map(t => t.n));
+  $('#mech').innerHTML = E.MECH.map(m => `<label class="chip"><input type="checkbox">${m}</label>`).join('');
+  $('#presets').innerHTML = PRESETS.map((p, j) => `<button data-preset="${j}">${p[0]}</button>`).join('');
+  $('#cx').oninput = e => change({ cx: +e.target.value }); $('#pw').oninput = e => change({ pw: +e.target.value });
+  for (const k of ['era', 'ban', 'tol']) $('#' + k).onchange = e => change({ [k]: +e.target.value });
+  for (const k of ['noHand', 'noNeg', 'noFlood']) $('#' + k).onchange = e => change({ [k]: +e.target.checked });
+  $('#mech').onchange = () => change({ mech: $$('#mech input').reduce((m, e, j) => m | e.checked << j, 0) });
+  $('#presets').onclick = e => { const p = e.target.dataset.preset; if (p) setRules({ ...E.DEFAULT, ...PRESETS[p][1] }); };
+  $('#code').oninput = e => {
+    const link = e.target.value.match(/code=([^&]+)/), r = E.decodeRules(link ? link[1] : e.target.value);
+    if (r) { setRules(r, !link); $('#codemsg').textContent = 'Code übernommen. Ihr spielt jetzt nach denselben Regeln.'; }
+    else { e.target.classList.add('bad'); $('#codemsg').textContent = 'Dieser Code ist noch unvollständig oder enthält einen Tippfehler.'; }
+  };
+  $('#code').onblur = e => { if (E.decodeRules(e.target.value)) e.target.value = E.encodeRules(rules); };
+  $('#copycode').onclick = () => copy(`${location.origin}${location.pathname}#code=${E.encodeRules(rules)}`, 'Link mit Regelcode kopiert');
+  $('#savecode').onclick = () => {
+    const l = store.get('codes', []), code = E.encodeRules(rules);
+    if (l.some(x => x.code === code)) return toast('Diesen Code hast du schon gespeichert.');
+    const n = prompt('Name für diesen Regelcode:', `Komplexität ${num(rules.cx, rules.cx % 1 ? 1 : 0)}, Stärke ${rules.pw}`);
+    if (n) { store.set('codes', [{ code, name: n }, ...l]); toast('Unter „Gespeichert“ abgelegt'); if (tab === 'mine') render(); }
+  };
+}
+
+// ------------------------------------------------------------ Deckanzeige
+function meters(v) {
+  const t = E.target(rules), m = (n, val, lo, hi, a, b, txt, ok) => { const p = x => Math.min(100, Math.max(0, (x - lo) / (hi - lo) * 100)); return `<div class="meter"><div class="t"><span>${n}</span><strong>${txt}</strong></div><div class="track"><i style="left:${p(a)}%;width:${p(b) - p(a)}%"></i><b class="${ok ? '' : 'off'}" style="left:${p(val)}%"></b></div></div>`; };
+  return m('Komplexität', v.cx, 1, 5, t.cx - t.dcx, t.cx + t.dcx, num(v.cx) + ' von 5', Math.abs(v.cx - t.cx) <= t.dcx) + m('Stärke', v.pw, 0, 100, t.pw - t.dpw, t.pw + t.dpw, num(v.pw / 10) + ' von 10', Math.abs(v.pw - t.pw) <= t.dpw);
+}
+function verdict(d, v) {
+  const p = E.deckProblems(d, rules), n = E.size(d.main), t = E.target(rules), out = [];
+  if (n < 40) out.push(`Es fehlen noch ${40 - n} Karten im Main Deck.`);
+  if (n > 60) out.push(`Das Main Deck hat ${n - 60} Karten zu viel.`);
+  if (E.size(d.extra) > 15) out.push('Das Extra Deck hat mehr als 15 Karten.');
+  if (n >= 20) {
+    if (v.pw > t.pw + t.dpw) out.push('Das Deck ist stärker als vereinbart.'); if (v.pw < t.pw - t.dpw) out.push('Das Deck ist schwächer als vereinbart.');
+    if (v.cx > t.cx + t.dcx) out.push('Es ist komplexer als vereinbart.'); if (v.cx < t.cx - t.dcx) out.push('Es ist einfacher als vereinbart.');
+  }
+  if (p.length) out.push(`Gegen den Regelcode: ${p.slice(0, 4).map(x => `${DB.cards[x.i].de} (${x.why})`).join(', ')}${p.length > 4 ? ` und ${p.length - 4} weitere` : ''}.`);
+  return out.length ? `<p class="verdict bad">${esc(out.join(' '))}</p>` : '<p class="verdict good">Passt zu eurem Regelcode.</p>';
+}
+function zones(d, pinned = new Set()) {
+  const s = E.sortDeck(d), bad = new Map(E.deckProblems(d, rules).map(p => [p.i, p.why]));
+  const z = (n, m, max) => m.size ? `<div class="zone"><h3>${n} <span>${E.size(m)} ${max}</span></h3><div class="grid">${[...m].map(([i, k]) => tile(i, k, bad.get(i), pinned.has(i))).join('')}</div></div>` : '';
+  return z('Main Deck', s.main, 'Karten') + z('Extra Deck', s.extra, 'von 15');
+}
+const exportRow = `<div class="export"><button class="primary" data-x="ydke">Für Omega kopieren</button><button data-x="omega">Kurzer Omega-Code</button><button data-x="ydk">YDK-Datei</button><button data-x="link">Deck-Link</button><button data-x="save">Speichern</button><button data-x="vs">Passende Gegner finden</button></div>`;
+async function exportDeck(x, d) {
+  if (!d.main.size && !d.extra.size) return toast('Das Deck ist noch leer.');
+  if (x === 'ydke') copy(E.toYdke(d), 'Kopiert. In Omega als Clipboard-Deck importieren.');
+  if (x === 'omega') copy(await E.toOmega(d), 'Omega-Code kopiert');
+  if (x === 'link') copy(`${location.origin}${location.pathname}#code=${E.encodeRules(rules)}&deck=${encodeURIComponent(await E.toOmega(d))}`, 'Deck-Link kopiert');
+  if (x === 'ydk') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.toYdk(d)])); a.download = (d.name || 'deck').replace(/[^\wäöüÄÖÜß -]/g, '') + '.ydk'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e3); }
+  if (x === 'save') { store.set('decks', [{ name: d.name, y: E.toYdke(d), code: E.encodeRules(rules) }, ...store.get('decks', []).filter(o => o.name !== d.name)]); toast(`„${d.name}“ gespeichert`); }
+  if (x === 'vs') { $('#dlg').close(); find = { ...find, vs: { name: d.name, ...E.rate(d) }, q: '', fmt: '', n: 40, sort: 'fit' }; go('find'); }
+}
+function openCard(i, editable) {
+  const c = DB.cards[i], p = E.cardProblem(c, rules), d = $('#dlg'), z = c.extra ? deck.extra : deck.main, n = z.get(i) || 0;
+  const typ = c.kind === 1 ? 'Zauberkarte' : c.kind === 2 ? 'Fallenkarte' : [DE[c.race] || c.race, DE[c.attr] || c.attr, c.frame.includes('link') ? 'Link ' + c.lv : c.frame.includes('xyz') ? 'Rang ' + c.lv : 'Stufe ' + c.lv, `ATK ${c.atk < 0 ? '?' : c.atk}${c.frame.includes('link') ? '' : ` / DEF ${c.def < 0 ? '?' : c.def}`}`].join(', ');
+  d.className = '';
+  d.innerHTML = `<div class="cardinfo"><div>${img(c)}</div><div><h2>${esc(c.de)}</h2>${c.de !== c.en ? `<p class="hint">${esc(c.en)}</p>` : ''}<p>${esc(typ)}</p>
+    <p class="tx">${texts ? esc(texts[i]) : 'Text wird geladen …'}</p><p class="hint">Erschienen ${c.year}${c.gp ? `, ${c.gp} Genesys-Punkte` : ''}${p ? `. <span class="bad">Nicht im Regelcode: ${esc(p)}</span>` : ''}</p></div></div>
+    <div class="dlgfoot">${editable ? `<button data-ch="1">Hinzufügen (${n})</button>${n ? `<button data-ch="-1">Entfernen</button><button data-pin>${pins.has(i) ? 'Nicht mehr festhalten' : 'Festhalten'}</button>` : ''}` : ''}<button data-close>Schließen</button></div>`;
+  if (!d.open) d.showModal(); d.scrollTop = 0;
+  d.onclick = e => {
+    if (e.target === d || e.target.closest('[data-close]')) return d.close();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ch) { addCard(i, +b.dataset.ch); openCard(i, true); }
+    if ('pin' in b.dataset) { pins.has(i) ? pins.delete(i) : pins.add(i); saveDeckState(); render(); openCard(i, true); }
+  };
+  if (!texts) loadTexts().then(() => { const t = $('.tx', d); if (t && d.open) t.textContent = texts[i]; });
+}
+let tp; const loadTexts = () => tp ||= fetch('data/texts.json').then(r => r.json()).then(t => { texts = t; }).catch(() => { tp = null; });
+function addCard(i, k) {
+  const c = DB.cards[i], m = c.extra ? deck.extra : deck.main, n = (m.get(i) || 0) + k;
+  if (n > 3) return toast('Höchstens 3 Kopien pro Karte.');
+  if (n <= 0) { m.delete(i); pins.delete(i); } else { m.set(i, n); if (k > 0) pins.add(i); }
+  based = null; saveDeckState(); render();
+}
+
+// ------------------------------------------------------------ Deck bauen
+const only = (m, s) => new Map([...m].filter(([i]) => s.has(i)));
+function runBuild(next) {
+  const st = E.parseStyle(styleText);
+  variant = next ? variant + 1 : 1;
+  const full = E.size(deck.main) >= 40;
+  if (!next && !full) for (const i of E.all(deck)) pins.add(i);
+  const seed = { main: only(deck.main, pins), extra: only(deck.extra, pins) };
+  const r = E.build(seed, rules, st, variant);
+  deck = { name: deck.name, main: r.main, extra: r.extra };
+  const src = r.baseDeck || r.based[0];
+  if (deck.name === 'Neues Deck' || deck.auto || based) { const f = [...pins][0]; deck.name = f !== undefined ? `Deck mit ${DB.cards[f].de}` : src ? themeName(deck) : deck.name; }
+  based = [...new Set([r.baseDeck, ...r.based].filter(Boolean))].slice(0, 3);
+  saveDeckState(); render();
+  if (innerWidth <= 860) $('.deckhead').scrollIntoView({ block: 'start' });
+  if (!E.inBand(r, rules)) toast('Mit diesen Vorgaben komme ich nicht ganz in den Zielbereich.');
+}
+function themeName(d) {
+  const a = new Map(); for (const [i, n] of d.main) { const k = DB.cards[i].arch; if (k) a.set(k, (a.get(k) || 0) + n); }
+  const b = [...a].sort((x, y) => y[1] - x[1])[0]; return b && b[1] >= 6 ? `${DB.arch[b[0]]}-Deck` : 'Gemischtes Deck';
+}
+function searchCards(q) {
+  q = q.toLowerCase().trim(); if (q.length < 2) return [];
+  const l = [];
+  for (const c of DB.cards) { const a = c.de.toLowerCase(), b = c.en.toLowerCase(), p = Math.max(a.startsWith(q) || b.startsWith(q) ? 2 : 0, a.includes(q) || b.includes(q) ? 1 : 0); if (p) l.push([c, p * 5 + (a === q || b === q ? 20 : 0) + Math.log(1 + DB.df[c.i])]); }
+  return l.sort((x, y) => y[1] - x[1]).slice(0, 40).map(x => x[0]);
+}
+function hits() {
+  const l = searchCards(query), e = $('#hits'); if (!e) return;
+  e.innerHTML = l.map(c => { const p = E.cardProblem(c, rules), n = (c.extra ? deck.extra : deck.main).get(c.i) || 0; return `<div class="hit"><img src="img/${c.id}.webp" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><button class="info" data-card="${c.i}"><b>${esc(c.de)}</b><small>${c.de !== c.en ? esc(c.en) : ''} ${p ? `<span class="why">${esc(p)}</span>` : ''}</small></button><button data-add="${c.i}" aria-label="${esc(c.de)} hinzufügen">${n ? n + '×' : '+'}</button></div>`; }).join('') || (query.trim().length > 1 ? '<p class="hint">Keine Karte gefunden. Deutsche und englische Namen funktionieren.</p>' : '');
+}
+function viewBuild() {
+  const n = E.size(deck.main), has = n + E.size(deck.extra) > 0, v = E.rate(deck), st = E.parseStyle(styleText);
+  $('#main').innerHTML = `<div class="split"><div class="side">
+    <section><h2>Assistent</h2><label for="style" class="hint">Welchen Spielstil möchtest du? Stil, Typ, Eigenschaft oder Thema genügen als Stichwort.</label>
+      <textarea id="style" placeholder="z. B. aggressives Drachendeck mit Fusion">${esc(styleText)}</textarea><p id="understood" class="hint">${under(st)}</p>
+      <div class="row"><button class="primary" id="go">${n >= 40 ? 'Neu ausfüllen' : has ? 'Deck auffüllen' : 'Deck erstellen'}</button>${n >= 40 ? '<button id="next">Andere Variante</button>' : ''}</div></section>
+    <section><h2>Karten hinzufügen</h2><input type="search" id="q" placeholder="Kartenname, deutsch oder englisch" aria-label="Karte suchen" value="${esc(query)}"><div class="results" id="hits"></div></section>
+    <section><h2>Deck einfügen</h2><label for="imp" class="hint">Omega-Code, YDKE, YDK-Inhalt oder Kartenliste</label><textarea id="imp"></textarea><div class="row"><button id="doimp">Einfügen</button></div></section>
+  </div><div>${has ? `<div class="deckhead"><input id="dname" type="text" value="${esc(deck.name)}" aria-label="Name des Decks" maxlength="60"><div class="row"><button id="clear">Leeren</button></div></div>
+    <div class="meters">${meters(v)}${verdict(deck, v)}</div>${zones(deck, pins)}${exportRow}
+    <p class="hint based">Karten mit „fest“ bleiben beim Auffüllen erhalten.${based && based.length ? ` Vorbild waren echte Decks: ${based.map(d => `<a href="https://ygoprodeck.com/deck/${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a>`).join(', ')}.` : ''}</p>`
+    : `<div class="empty"><h2>Noch keine Karten</h2><p>Lege ein paar Lieblingskarten hinein und lass den Assistenten den Rest auffüllen. Oder beschreibe nur einen Spielstil und starte direkt.</p></div>`}</div></div>`;
+  hits();
+  $('#q').oninput = e => { query = e.target.value; hits(); };
+  $('#style').oninput = e => { styleText = e.target.value; $('#understood').innerHTML = under(E.parseStyle(styleText)); saveDeckState(); };
+  $('#go').onclick = () => runBuild(false); if ($('#next')) $('#next').onclick = () => runBuild(true);
+  if ($('#dname')) $('#dname').onchange = e => { deck.name = e.target.value.trim() || 'Neues Deck'; based = null; saveDeckState(); };
+  if ($('#clear')) $('#clear').onclick = () => { if (confirm('Alle Karten aus diesem Deck entfernen?')) { deck = { name: 'Neues Deck', main: new Map(), extra: new Map() }; pins.clear(); based = null; saveDeckState(); render(); } };
+  $('#doimp').onclick = async () => { try { const d = await E.parseDeck($('#imp').value); load(d, 'Importiertes Deck'); if (d.unknown.length) toast(`Nicht erkannt: ${d.unknown.slice(0, 3).join(', ')}`); } catch (e) { toast(e.message.startsWith('D') ? e.message : 'Diesen Code konnte ich nicht lesen.'); } };
+}
+const under = s => (s.any ? `Verstanden: ${esc(s.words.join(', '))}.` : styleText.trim() ? 'Dazu erkenne ich kein Stichwort. Versuch es mit z. B. Kontrolle, Burn, Zombies oder Blue-Eyes.' : '') + (s.level ? ' Wie einfach oder stark das Deck wird, bestimmen die Regler oben, damit es für euch beide gleich bleibt.' : '');
+function load(d, name) { deck = { name: name || d.name, main: new Map(d.main), extra: new Map(d.extra) }; pins = new Set(E.all(deck)); based = null; saveDeckState(); $('#dlg').close(); go('build'); }
+
+// ------------------------------------------------------------ Decks finden (live)
+let live = null, liveKey = '', liveRun = 0, shown = [];
+const aim = () => find.vs || E.target(rules);
+const passes = d => (find.vs ? Math.abs(d.pw - find.vs.pw) <= 8 && Math.abs(d.cx - find.vs.cx) <= .8 : E.inBand(d, rules)) && !E.deckProblems(d, rules).length;
+function viewFind() {
+  $('#main').innerHTML = `<form class="filters" id="ffm"><div class="searchbox"><input type="search" id="fq" placeholder="Thema, Karte oder Deckname" aria-label="Decks suchen" value="${esc(find.q)}"><button class="primary">Suchen</button></div>
+    <select id="ff" aria-label="Kategorie"><option value="">Alle Kategorien</option>${DB.formats.map((f, i) => `<option value="${i}" ${find.fmt === String(i) ? 'selected' : ''}>${esc(f.replace(' Decks', ''))}</option>`).join('')}</select>
+    <select id="fs" aria-label="Sortierung"><option value="fit">Beste Passung zuerst</option><option value="views" ${find.sort === 'views' ? 'selected' : ''}>Beliebteste zuerst</option><option value="new" ${find.sort === 'new' ? 'selected' : ''}>Neueste zuerst</option></select></form>
+    <div class="row"><label class="chip"><input type="checkbox" id="fa" ${find.all ? 'checked' : ''}>Auch unpassende zeigen</label><button id="rnd">Zufälliges passendes Deck</button>${find.vs ? `<button id="novs">Gegner für „${esc(find.vs.name)}“ – aufheben</button>` : ''}<span id="cnt" class="hint" role="status"></span></div><div id="decks"></div>`;
+  $('#ffm').onsubmit = e => { e.preventDefault(); find.q = $('#fq').value; startSearch(); };
+  $('#fq').addEventListener('search', e => { if (!e.target.value && find.q) { find.q = ''; startSearch(); } });
+  $('#ff').onchange = e => { find.fmt = e.target.value; startSearch(); }; $('#fs').onchange = e => { find.sort = e.target.value; startSearch(); };
+  $('#fa').onchange = e => { find.all = e.target.checked; find.n = 40; listDecks(); };
+  $('#rnd').onclick = () => { const l = findDecks().filter(passes); l.length ? openDeck(l[Math.floor(Math.random() * l.length)]) : toast('Noch kein passendes Deck gefunden.'); };
+  if ($('#novs')) $('#novs').onclick = () => { find.vs = null; render(); };
+  clearTimeout(viewFind.t); viewFind.t = setTimeout(startSearch, live ? 350 : 0); // beim Ziehen der Regler nicht dauernd anfragen
+  if (live) listDecks();
+}
+async function startSearch() {
+  const k = JSON.stringify([find.q.trim(), find.fmt, find.sort, Math.round(aim().pw / 10)]);
+  if (k === liveKey && live) return listDecks();
+  liveKey = k; find.n = 40; const run = ++liveRun;
+  const s = await L.search({ q: find.q, fmt: find.fmt, sort: find.sort, pw: aim().pw });
+  if (run !== liveRun) return;
+  live = s; loadMore(3);
+}
+async function loadMore(rounds) { // lädt weiter, bis genug Decks passen
+  const s = live, run = liveRun; if (s.busy) return; s.busy = true;
+  const before = s.decks.filter(passes).length;
+  for (let j = 0; j < rounds && !s.done && (j === 0 || s.decks.filter(passes).length < before + 9); j++) { if (tab === 'find') listDecks(); await s.next(); if (run !== liveRun) break; }
+  s.busy = false; if (run === liveRun && tab === 'find') listDecks();
+}
+function findDecks() {
+  const t = aim(), off = live && !live.ok.size && live.failed.size, q = live ? live.en.toLowerCase() : '';
+  let l = off ? DB.decks.filter(d => (find.fmt === '' || d.fmt === +find.fmt) && (!q || d.name.toLowerCase().includes(q) || [...E.all(d)].some(i => DB.cards[i].en.toLowerCase().includes(q)))) : live ? live.decks : [];
+  if (!find.all) l = l.filter(passes);
+  if (find.sort === 'new') return l;
+  const k = find.sort === 'views' ? d => -d.views : d => E.distance(d, t);
+  return l.map(d => [d, k(d)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+}
+const linkOf = d => d.link || 'https://ygoprodeck.com/deck/' + d.url, srcOf = d => L.SOURCES[d.src || 'ygopro'];
+function listDecks() {
+  if (!live || !$('#decks')) return;
+  const l = shown = findDecks(), off = !live.ok.size && live.failed.size && !live.busy, src = [...live.ok].map(s => L.SOURCES[s]).join(', ');
+  $('#cnt').textContent = off ? 'Live-Suche gerade nicht erreichbar. Du siehst die Beispieldecks.' : `${live.busy ? 'Suche läuft … ' : ''}${l.filter(passes).length} passend von ${live.checked} live geprüften Decks${src ? ` (${src})` : ''}${live.failed.size && live.ok.size ? `. Nicht erreichbar: ${[...live.failed].map(s => L.SOURCES[s]).join(', ')}` : ''}`;
+  const more = l.length > find.n || (!off && !live.done);
+  $('#decks').innerHTML = (l.length ? `<div class="decks">${l.slice(0, find.n).map((d, i) => `<button class="deck" data-deck="${i}"><span class="cov">${cover(d).map(i => img(DB.cards[i])).join('')}</span><span><h3>${esc(d.name)}</h3><small>${esc(srcOf(d))}${d.fmt >= 0 ? ', ' + esc(DB.formats[d.fmt].replace(' Decks', '')) : ''}, von ${esc(d.user)}</small><span class="v">Komplexität ${num(d.cx)}, Stärke ${num(d.pw / 10)}</span>${find.all ? `<small class="${passes(d) ? 'good' : 'bad'}">${passes(d) ? 'Passt zum Regelcode' : 'Passt nicht zum Regelcode'}</small>` : ''}</span></button>`).join('')}</div>`
+    : live.busy ? '<p class="loading" style="margin-top:16px">Decks werden live abgefragt und bewertet …</p>'
+    : `<div class="empty" style="margin-top:14px"><h2>Noch kein passendes Deck</h2><p>Lade weitere Decks, stell die Genauigkeit unter „Weitere Regeln“ auf „Locker“ oder lass dir ein Deck bauen.</p></div>`)
+    + (more ? `<p style="margin-top:16px"><button id="moredecks" ${live.busy ? 'disabled' : ''}>${live.busy ? 'Lädt …' : 'Mehr Decks laden'}</button></p>` : '');
+  if ($('#moredecks')) $('#moredecks').onclick = () => { if (shown.length > find.n) { find.n += 40; listDecks(); } else { find.n += 40; loadMore(3); listDecks(); } };
+}
+function openDeck(d) {
+  const g = $('#dlg'); g.className = 'wide';
+  g.innerHTML = `<div class="deckhead"><div><h2>${esc(d.name)}</h2><p class="hint">Von ${esc(d.user)}${d.views ? `, ${d.views.toLocaleString('de-DE')} Aufrufe` : ''}. <a href="${esc(linkOf(d))}" target="_blank" rel="noopener">Original auf ${esc(srcOf(d))}</a></p></div></div><div class="meters">${meters(d)}${verdict(d, d)}</div>${zones(d)}${exportRow}<div class="dlgfoot"><button data-edit>Im Deckbau bearbeiten</button><button data-close>Schließen</button></div>`;
+  if (!g.open) g.showModal(); g.scrollTop = 0;
+  g.onclick = e => {
+    if (e.target === g || e.target.closest('[data-close]')) return g.close();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x) exportDeck(b.dataset.x, d);
+    if ('edit' in b.dataset) load(d);
+    if (b.dataset.card) { openCard(+b.dataset.card, false); $('.dlgfoot', g).insertAdjacentHTML('afterbegin', '<button data-back>Zurück zum Deck</button>'); $('[data-back]', g).onclick = ev => { ev.stopPropagation(); openDeck(d); }; }
+  };
+}
+
+// ------------------------------------------------------------ Duell-Check
+function viewCheck() {
+  const sv = store.get('decks', []);
+  const side = k => `<div><h2>${k ? 'Deck deines Freundes' : 'Dein Deck'}</h2><textarea rows="4" data-duel="${k}" aria-label="Deckcode ${k + 1}" placeholder="Omega-Code, YDKE, YDK oder Kartenliste">${esc(duel[k])}</textarea><div class="row">${deck.main.size ? `<button data-cur="${k}">Aktuelles Deck einsetzen</button>` : ''}${sv.length ? `<select data-sv="${k}" aria-label="Gespeichertes Deck" style="width:auto;max-width:220px"><option value="">Gespeichertes Deck …</option>${sv.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')}</select>` : ''}</div><p class="hint" id="dm${k}"></p></div>`;
+  $('#main').innerHTML = `<div class="duel">${side(0)}${side(1)}</div><div id="out"></div>`;
+  $$('[data-duel]').forEach(t => { t.oninput = () => { duel[+t.dataset.duel] = t.value; judge(); }; });
+  $$('[data-cur]').forEach(b => { b.onclick = () => { duel[+b.dataset.cur] = E.toYdke(deck); render(); }; });
+  $$('[data-sv]').forEach(s => { s.onchange = () => { if (s.value) { duel[+s.dataset.sv] = sv[s.value].y; render(); } }; });
+  judge();
+}
+async function judge() {
+  const d = await Promise.all(duel.map(async (t, k) => { let r = null, m = ''; if (t.trim()) { try { r = await E.parseDeck(t); m = `${E.size(r.main)} Karten im Main Deck, ${E.size(r.extra)} im Extra Deck${r.unknown.length ? `, ${r.unknown.length} nicht erkannt` : ''}`; } catch { m = 'Diesen Code konnte ich nicht lesen.'; } } const e = $('#dm' + k); if (e) e.textContent = m; return r; }));
+  const o = $('#out'); if (!o) return;
+  if (!d[0] || !d[1]) { o.innerHTML = '<div class="empty" style="margin-top:24px"><p>Setze zwei Decks ein und du siehst vor dem Duell, ob es fair wird.</p></div>'; return; }
+  const [a, b] = d.map(E.rate), r = E.compare(a, b), who = a.pw > b.pw ? 'dein Deck' : 'das Deck deines Freundes';
+  const bar = (n, v, m, t, c) => `<span>${n}</span><div class="${c}"><i style="width:${v / m * 100}%"></i></div><strong>${t}</strong>`;
+  o.innerHTML = `<div class="outcome"><h2 class="${r.level > 1 ? 'bad' : r.level ? '' : 'good'}">${r.text}${r.level ? ` für ${who}` : ''}</h2>
+    <div class="bars">${bar('Stärke, dein Deck', a.pw, 100, num(a.pw / 10), '')}${bar('Stärke, Freund', b.pw, 100, num(b.pw / 10), 'two')}${bar('Komplexität, dein Deck', a.cx, 5, num(a.cx), '')}${bar('Komplexität, Freund', b.cx, 5, num(b.cx), 'two')}</div>
+    ${r.c > 1 ? '<p>Eines der Decks ist deutlich komplexer. Die Züge dauern dann unterschiedlich lang.</p>' : ''}<p class="hint">Die Werte sind eine Schätzung aus Kartentexten, Genesys-Punkten und Turnierdecks. Glück und Können zählen weiterhin.</p>
+    <div class="row"><button id="match">Passende Gegner für mein Deck finden</button></div></div>`;
+  $('#match').onclick = () => exportDeck('vs', { ...d[0], name: 'Dein Deck' });
+}
+
+// ------------------------------------------------------------ Gespeichert
+function viewMine() {
+  const decks = store.get('decks', []), codes = store.get('codes', []);
+  $('#main').innerHTML = `<h2>Regelcodes</h2><div class="list">${codes.map((c, i) => `<div class="item"><div><strong>${esc(c.name)}</strong><br><small>${esc(c.code)}</small></div><button data-use="${i}">Verwenden</button><button data-dc="${i}">Löschen</button></div>`).join('') || '<p class="hint">Mit „Code merken“ legst du hier Regeln ab, die euch gefallen haben.</p>'}</div>
+    <h2>Decks</h2><div class="list">${decks.map((d, i) => `<div class="item"><div><strong>${esc(d.name)}</strong><br><small>Gespeichert mit ${esc(d.code)}</small></div><button data-od="${i}">Öffnen</button><button data-cp="${i}">Für Omega kopieren</button><button data-dd="${i}">Löschen</button></div>`).join('') || '<p class="hint">Gespeicherte Decks bleiben in diesem Browser.</p>'}</div>`;
+  $('#main').onclick = async e => {
+    const b = e.target.closest('button'), s = b && b.dataset; if (!s || tab !== 'mine') return;
+    if (s.use) { setRules(E.decodeRules(codes[s.use].code)); toast('Regelcode übernommen'); }
+    if (s.od) load(await E.parseDeck(decks[s.od].y), decks[s.od].name);
+    if (s.cp) copy(decks[s.cp].y, 'Kopiert. In Omega als Clipboard-Deck importieren.');
+    if (s.dc && confirm(`„${codes[s.dc].name}“ löschen?`)) { codes.splice(s.dc, 1); store.set('codes', codes); render(); }
+    if (s.dd && confirm(`„${decks[s.dd].name}“ löschen?`)) { decks.splice(s.dd, 1); store.set('decks', decks); render(); }
+  };
+}
+
+// ------------------------------------------------------------ Start
+function go(t) { tab = t; render(); }
+function render() {
+  $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  if (!ready) return;
+  $('#main').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return; const s = b.dataset;
+    if (s.card) openCard(+s.card, tab === 'build'); if (s.add) addCard(+s.add, 1); if (s.x) exportDeck(s.x, deck); if (s.deck) openDeck(shown[+s.deck]);
+  };
+  const y = scrollY; ({ build: viewBuild, find: viewFind, check: viewCheck, mine: viewMine })[tab](); scrollTo(0, y);
+}
+$$('[role=tab]').forEach(b => { b.onclick = () => go(b.dataset.tab); });
+async function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1).replace(/\+/g, '%2B')), d = h.get('deck'), r = E.decodeRules(h.get('code') || '');
+  if (r) setRules(r);
+  if (d) try { load(await E.parseDeck(d), 'Geteiltes Deck'); } catch { toast('Der Deck-Link ist beschädigt.'); }
+}
+(async () => {
+  setupRules();
+  const hash = location.hash;
+  setRules(E.decodeRules(store.get('code', '')) || E.DEFAULT); render();
+  try {
+    const [c, d] = await Promise.all(['cards', 'decks'].map(f => fetch(`data/${f}.json`).then(r => { if (!r.ok) throw 0; return r.json(); })));
+    E.init(c, d); $('#stand').textContent = ` (Stand ${new Date(c.date).toLocaleDateString('de-DE')})`;
+  } catch { $('#main').innerHTML = '<div class="empty"><h2>Karten konnten nicht geladen werden</h2><p>Prüfe deine Internetverbindung und lade die Seite neu.</p></div>'; return; }
+  const s = store.get('deck', null);
+  if (s) try { const p = await E.parseDeck(s.y); deck = { name: s.name, main: p.main, extra: p.extra }; pins = new Set(s.pins.map(x => DB.byId.get(x)).filter(x => x !== undefined)); styleText = s.styleText || ''; } catch { /* leeres Deck */ }
+  ready = true; render();
+  if (hash) { history.replaceState(null, '', hash); await readHash(); }
+  addEventListener('hashchange', readHash);
+  loadTexts();
+})();

@@ -1,0 +1,24 @@
+# Fair Duell
+
+Website für ausgeglichene Yu-Gi-Oh!-Duelle: Decks bauen, echte Decks finden und vor dem Spiel vergleichen.
+Ein **Regelcode** (z. B. `DUELL-2SA-HZ0E`) enthält alle Einstellungen. Wer denselben Code nutzt, baut und findet Decks nach denselben Regeln.
+
+- `docs/` ist die Website (GitHub Pages, kein Server nötig)
+- `docs/engine.js` enthält Regelcode, Bewertung, Deckbau sowie Import und Export (YDKE, Omega, YDK, Namensliste)
+- `docs/live.js` ist die Live-Decksuche
+- `worker/` ist der Vermittler bei Cloudflare, der die Suche an YGOPRODeck, MasterDuelMeta und YugiohMeta weiterleitet. Hochladen: im Ordner `worker` `npx wrangler deploy`
+- `tools/` holt und berechnet Kartendaten und eine kleine Sammlung Beispieldecks, aus der der Deckbau-Assistent lernt
+
+## Bewertung
+
+- **Komplexität (1–5):** Textlänge, Zahl der Effekte, Reaktionen im gegnerischen Zug
+- **Stärke (0–10):** Genesys-Punkte, Häufigkeit in Turnierdecks, Effektarten (Suchen, Beschwören, Annullieren …), Erscheinungsjahr
+
+Beide Werte sind Schätzungen und werden an den gesammelten Decks geeicht.
+
+## Daten aktualisieren
+
+`Daten aktualisieren.bat` starten (Python mit `pillow` nötig), danach committen und pushen.
+Die Skripte fragen YGOPRODeck absichtlich langsam ab und halten Sperrzeiten ein.
+
+Kartendaten und Bilder: [YGOPRODeck](https://ygoprodeck.com). Decks: YGOPRODeck, [MasterDuelMeta](https://www.masterduelmeta.com), [YugiohMeta](https://www.yugiohmeta.com). Inoffizielles Fanprojekt ohne Verbindung zu Konami.

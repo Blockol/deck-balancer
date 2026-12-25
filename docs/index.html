@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fair Duell – ausgeglichene Yu-Gi-Oh!-Decks</title>
+<meta name="description" content="Decks bauen und finden, die zueinander passen. Ein gemeinsamer Regelcode sorgt für faire Duelle.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='4' y='3' width='14' height='22' rx='2' fill='%23c9873f' transform='rotate(-8 11 14)'/><rect x='14' y='6' width='14' height='22' rx='2' fill='%2323947f' transform='rotate(8 21 17)'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Fair Duell</h1>
+  <nav role="tablist" aria-label="Bereiche">
+    <button role="tab" data-tab="build">Deck bauen</button>
+    <button role="tab" data-tab="find">Decks finden</button>
+    <button role="tab" data-tab="check">Duell-Check</button>
+    <button role="tab" data-tab="mine">Gespeichert</button>
+  </nav>
+</header>
+
+<section class="rules" aria-label="Regeln">
+  <div class="codebar">
+    <div class="plate">
+      <label for="code">Euer Regelcode</label>
+      <input id="code" spellcheck="false" autocomplete="off" aria-describedby="codemsg">
+    </div>
+    <div class="codeact">
+      <button id="copycode" class="primary">Link für Freund kopieren</button>
+      <button id="savecode">Code merken</button>
+    </div>
+    <p id="codemsg" role="status">Gleicher Code, gleiche Regeln: Gib ihn deinem Freund oder trage seinen hier ein.</p>
+  </div>
+  <div class="dials">
+    <div class="dial">
+      <label for="cx">Komplexität <output id="cxo"></output></label>
+      <input type="range" id="cx" min="1" max="5" step="0.5">
+      <p id="cxt"></p>
+    </div>
+    <div class="dial">
+      <label for="pw">Stärke <output id="pwo"></output></label>
+      <input type="range" id="pw" min="1" max="10" step="1">
+      <p id="pwt"></p>
+    </div>
+    <div class="dial presets"><span class="lab">Vorlagen</span><div id="presets" class="chips"></div></div>
+  </div>
+  <details id="more">
+    <summary>Weitere Regeln <span id="moresum"></span></summary>
+    <div class="moregrid">
+      <label>Kartenzeitraum <select id="era"></select></label>
+      <label>Bannliste <select id="ban"></select></label>
+      <label>Genauigkeit <select id="tol"></select></label>
+      <fieldset><legend>Erlaubte Mechaniken</legend><div id="mech" class="chips"></div></fieldset>
+      <fieldset><legend>Weglassen</legend><div class="chips">
+        <label class="chip"><input type="checkbox" id="noHand">Handtraps</label>
+        <label class="chip"><input type="checkbox" id="noNeg">Effekte annullieren</label>
+        <label class="chip"><input type="checkbox" id="noFlood">Dauersperren</label></div></fieldset>
+    </div>
+  </details>
+</section>
+
+<main id="main"><p class="loading">Karten werden geladen …</p></main>
+
+<footer>
+  <p>Kartendaten und Bilder stammen von <a href="https://ygoprodeck.com" rel="noopener">YGOPRODeck</a><span id="stand"></span>. Decks kommen live von YGOPRODeck, <a href="https://www.masterduelmeta.com" rel="noopener">MasterDuelMeta</a> und <a href="https://www.yugiohmeta.com" rel="noopener">YugiohMeta</a>. Jedes gefundene Deck verlinkt auf sein Original. Inoffizielles Fanprojekt ohne Verbindung zu Konami.</p>
+</footer>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
