@@ -23,3 +23,5 @@ Beide Werte sind Schätzungen und werden an den gesammelten Decks geeicht.
 Die Skripte fragen YGOPRODeck absichtlich langsam ab und halten Sperrzeiten ein.
 
 Kartendaten und Bilder: [YGOPRODeck](https://ygoprodeck.com). Decks: YGOPRODeck, [MasterDuelMeta](https://www.masterduelmeta.com), [YugiohMeta](https://www.yugiohmeta.com). Inoffizielles Fanprojekt ohne Verbindung zu Konami.
+
+Schriften: Michroma, Electrolize und Saira (SIL Open Font License), lokal in `docs/fonts/`.

@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fair Duell – ausgeglichene Yu-Gi-Oh!-Decks</title>
 <meta name="description" content="Decks bauen und finden, die zueinander passen. Ein gemeinsamer Regelcode sorgt für faire Duelle.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='4' y='3' width='14' height='22' rx='2' fill='%23c9873f' transform='rotate(-8 11 14)'/><rect x='14' y='6' width='14' height='22' rx='2' fill='%2323947f' transform='rotate(8 21 17)'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='4' y='3' width='14' height='22' rx='2' fill='%232a7fe0' transform='rotate(-8 11 14)'/><rect x='14' y='6' width='14' height='22' rx='2' fill='%237a4dff' transform='rotate(8 21 17)'/></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
-  <h1>Fair Duell</h1>
+  <div class="rays"></div>
+  <svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="eg" x2="0" y2="1"><stop stop-color="#1c6fe0"/><stop offset="1" stop-color="#43209a"/></linearGradient></defs><g fill="none" stroke-linejoin="round"><path d="M96 14A86 86 0 0 0 15 84L4 97h26a70 70 0 0 1 66-65zM104 14a86 86 0 0 1 81 70l11 13h-26a70 70 0 0 0-66-65zM96 186a86 86 0 0 1-81-70L4 103h26a70 70 0 0 0 66 65zM104 186a86 86 0 0 0 81-70l11-13h-26a70 70 0 0 1-66 65z" fill="url(#eg)" stroke="#8fe6ff" stroke-width="2.5"/><path d="M93 58v84l-38-10V68zM107 58v84l38-10V68z" fill="#1a1f6a99" stroke="#8fe6ff" stroke-width="2.5"/></g></svg>
+  <h1 class="logo">Fair Duell</h1>
   <nav role="tablist" aria-label="Bereiche">
     <button role="tab" data-tab="build">Deck bauen</button>
     <button role="tab" data-tab="find">Decks finden</button>
@@ -18,6 +20,7 @@
     <button role="tab" data-tab="mine">Gespeichert</button>
   </nav>
 </header>
+<div class="wrap">
 
 <section class="rules" aria-label="Regeln">
   <div class="codebar">
@@ -59,11 +62,15 @@
   </details>
 </section>
 
-<main id="main"><p class="loading">Karten werden geladen …</p></main>
+<main id="main"><div class="boot"><svg viewBox="0 0 400 420" aria-hidden="true">
+<g fill="none" stroke="#3f7fd6" stroke-width="3" opacity=".8"><path id="c1" d="M200 0v40l14 14v36l-14 14v30"/><path id="c2" d="M150 0v60l-14 14v34l24 24v20"/><path id="c3" d="M250 0v50l16 16v40l-26 26v20"/><path id="c4" d="M100 0v110l-18 18v44l20 20v18"/><path id="c5" d="M300 0v100l18 18v54l-20 20v18"/><path id="c6" d="M200 290v40l-14 14v76"/><path id="c7" d="M240 280v40l20 20v80"/><path id="c8" d="M160 280v30l-22 22v88"/></g>
+<g class="flow" fill="none" stroke="#b5fbff" stroke-width="3"><use href="#c1"/><use href="#c2"/><use href="#c3"/><use href="#c4"/><use href="#c5"/><use href="#c6"/><use href="#c7"/><use href="#c8"/></g><g transform="translate(100 112)"><g fill="none" stroke-linejoin="round"><path d="M96 14A86 86 0 0 0 15 84L4 97h26a70 70 0 0 1 66-65zM104 14a86 86 0 0 1 81 70l11 13h-26a70 70 0 0 0-66-65zM96 186a86 86 0 0 1-81-70L4 103h26a70 70 0 0 0 66 65zM104 186a86 86 0 0 0 81-70l11-13h-26a70 70 0 0 1-66 65z" fill="url(#eg)" stroke="#8fe6ff" stroke-width="2.5"/><path d="M93 58v84l-38-10V68zM107 58v84l38-10V68z" fill="#1a1f6a99" stroke="#8fe6ff" stroke-width="2.5"/></g></g></svg>
+<p>Karten werden geladen …</p><div class="loadbar" role="progressbar" aria-label="Ladefortschritt"><i id="lb"></i><b id="lp">0 %</b></div></div></main>
 
 <footer>
   <p>Kartendaten und Bilder stammen von <a href="https://ygoprodeck.com" rel="noopener">YGOPRODeck</a><span id="stand"></span>. Decks kommen live von YGOPRODeck, <a href="https://www.masterduelmeta.com" rel="noopener">MasterDuelMeta</a> und <a href="https://www.yugiohmeta.com" rel="noopener">YugiohMeta</a>. Jedes gefundene Deck verlinkt auf sein Original. Inoffizielles Fanprojekt ohne Verbindung zu Konami.</p>
 </footer>
+</div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="app.js"></script>

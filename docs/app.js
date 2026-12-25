@@ -27,6 +27,7 @@ async function copy(text, msg) {
 const img = c => `<img src="img/${c.id}.webp" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
 const tile = (i, n, bad, pin) => { const c = DB.cards[i]; return `<button class="card k${c.kind}${bad ? ' warn' : ''}" data-card="${i}" title="${esc(c.de)}${bad ? ' – ' + esc(bad) : ''}" aria-label="${n}× ${esc(c.de)}"><span class="nm">${esc(c.de)}</span>${img(c)}${n > 1 ? `<span class="n">${n}×</span>` : ''}${pin ? '<span class="pin">fest</span>' : ''}</button>`; };
 const cover = d => [...d.extra.keys(), ...d.main.keys()].sort((a, b) => score(b) - score(a)).slice(0, 2);
+const art = d => cover(d).slice(0, 1).map(i => img(DB.cards[i])).join('');
 const score = i => { const c = DB.cards[i]; return c.kind ? -1 : c.atk / 1000 + Math.min(DB.idf[i], 6) / 2; };
 const saveDeckState = () => store.set('deck', { name: deck.name, y: E.toYdke(deck), pins: [...pins].map(i => DB.cards[i].id), styleText });
 
@@ -35,7 +36,7 @@ function setRules(r, keepCode) {
   rules = r; const code = E.encodeRules(r);
   if (!keepCode) $('#code').value = code;
   $('#code').classList.remove('bad');
-  $('#cx').value = r.cx; $('#pw').value = r.pw; $('#cxo').textContent = num(r.cx, r.cx % 1 ? 1 : 0) + ' von 5'; $('#pwo').textContent = r.pw + ' von 10';
+  $('#cx').value = r.cx; $('#pw').value = r.pw; $('#cx').style.setProperty('--p', (r.cx - 1) / 4 * 100 + '%'); $('#pw').style.setProperty('--p', (r.pw - 1) / 9 * 100 + '%'); $('#cxo').textContent = num(r.cx, r.cx % 1 ? 1 : 0) + ' von 5'; $('#pwo').textContent = r.pw + ' von 10';
   $('#cxt').textContent = CXT[Math.round(r.cx) - 1]; $('#pwt').textContent = PWT[Math.ceil(r.pw / 2) - 1];
   for (const k of ['era', 'ban', 'tol']) $('#' + k).value = r[k];
   for (const k of ['noHand', 'noNeg', 'noFlood']) $('#' + k).checked = !!r[k];
@@ -269,7 +270,7 @@ function listDecks() {
   const l = shown = findDecks(), off = !live.ok.size && live.failed.size && !live.busy, src = [...live.ok].map(s => L.SOURCES[s]).join(', ');
   $('#cnt').textContent = off ? 'Live-Suche gerade nicht erreichbar. Du siehst die Beispieldecks.' : `${live.busy ? 'Suche läuft … ' : ''}${l.filter(passes).length} passend von ${live.checked} live geprüften Decks${src ? ` (${src})` : ''}${live.failed.size && live.ok.size ? `. Nicht erreichbar: ${[...live.failed].map(s => L.SOURCES[s]).join(', ')}` : ''}`;
   const more = l.length > find.n || (!off && !live.done);
-  $('#decks').innerHTML = (l.length ? `<div class="decks">${l.slice(0, find.n).map((d, i) => `<button class="deck" data-deck="${i}"><span class="cov">${cover(d).map(i => img(DB.cards[i])).join('')}</span><span><h3>${esc(d.name)}</h3><small>${esc(srcOf(d))}${d.fmt >= 0 ? ', ' + esc(DB.formats[d.fmt].replace(' Decks', '')) : ''}, von ${esc(d.user)}</small><span class="v">Komplexität ${num(d.cx)}, Stärke ${num(d.pw / 10)}</span>${find.all ? `<small class="${passes(d) ? 'good' : 'bad'}">${passes(d) ? 'Passt zum Regelcode' : 'Passt nicht zum Regelcode'}</small>` : ''}</span></button>`).join('')}</div>`
+  $('#decks').innerHTML = (l.length ? `<div class="decks">${l.slice(0, find.n).map((d, i) => `<button class="deck" data-deck="${i}"><span class="art">${art(d)}</span><span class="lbl"><h3>${esc(d.name)}</h3><small>${esc(srcOf(d))}${d.fmt >= 0 ? ', ' + esc(DB.formats[d.fmt].replace(' Decks', '')) : ''}, von ${esc(d.user)}</small><span class="v">Stärke ${num(d.pw / 10)}<br>Komplexität ${num(d.cx)}</span>${find.all ? `<small class="${passes(d) ? 'good' : 'bad'}">${passes(d) ? 'Passt zum Regelcode' : 'Passt nicht zum Regelcode'}</small>` : ''}</span></button>`).join('')}</div>`
     : live.busy ? '<p class="loading" style="margin-top:16px">Decks werden live abgefragt und bewertet …</p>'
     : `<div class="empty" style="margin-top:14px"><h2>Noch kein passendes Deck</h2><p>Lade weitere Decks, stell die Genauigkeit unter „Weitere Regeln“ auf „Locker“ oder lass dir ein Deck bauen.</p></div>`)
     + (more ? `<p style="margin-top:16px"><button id="moredecks" ${live.busy ? 'disabled' : ''}>${live.busy ? 'Lädt …' : 'Mehr Decks laden'}</button></p>` : '');
@@ -315,7 +316,8 @@ async function judge() {
 function viewMine() {
   const decks = store.get('decks', []), codes = store.get('codes', []);
   $('#main').innerHTML = `<h2>Regelcodes</h2><div class="list">${codes.map((c, i) => `<div class="item"><div><strong>${esc(c.name)}</strong><br><small>${esc(c.code)}</small></div><button data-use="${i}">Verwenden</button><button data-dc="${i}">Löschen</button></div>`).join('') || '<p class="hint">Mit „Code merken“ legst du hier Regeln ab, die euch gefallen haben.</p>'}</div>
-    <h2>Decks</h2><div class="list">${decks.map((d, i) => `<div class="item"><div><strong>${esc(d.name)}</strong><br><small>Gespeichert mit ${esc(d.code)}</small></div><button data-od="${i}">Öffnen</button><button data-cp="${i}">Für Omega kopieren</button><button data-dd="${i}">Löschen</button></div>`).join('') || '<p class="hint">Gespeicherte Decks bleiben in diesem Browser.</p>'}</div>`;
+    <h2>Decks</h2><div class="list">${decks.map((d, i) => `<div class="item"><span class="art" data-art="${i}"></span><div><strong>${esc(d.name)}</strong><br><small>Gespeichert mit ${esc(d.code)}</small></div><button data-od="${i}">Öffnen</button><button data-cp="${i}">Für Omega kopieren</button><button data-dd="${i}">Löschen</button></div>`).join('') || '<p class="hint">Gespeicherte Decks bleiben in diesem Browser.</p>'}</div>`;
+  $$('[data-art]').forEach(async e => { try { e.innerHTML = art(await E.parseDeck(decks[e.dataset.art].y)); } catch { /* ohne Bild */ } });
   $('#main').onclick = async e => {
     const b = e.target.closest('button'), s = b && b.dataset; if (!s || tab !== 'mine') return;
     if (s.use) { setRules(E.decodeRules(codes[s.use].code)); toast('Regelcode übernommen'); }
@@ -327,6 +329,13 @@ function viewMine() {
 }
 
 // ------------------------------------------------------------ Start
+let got = 0; const EXPECT = 2.0e6; // ungefähre Größe von cards.json und decks.json zusammen
+async function loadJson(u) {
+  const r = await fetch(u); if (!r.ok) throw 0;
+  const rd = r.body.getReader(), parts = [];
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const p = Math.min(99, Math.round(got / EXPECT * 100)); if ($('#lb')) { $('#lb').style.width = p + '%'; $('#lp').textContent = p + ' %'; } }
+  return JSON.parse(await new Blob(parts).text());
+}
 function go(t) { tab = t; render(); }
 function render() {
   $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
@@ -349,7 +358,7 @@ async function readHash() {
   const hash = location.hash;
   setRules(E.decodeRules(store.get('code', '')) || E.DEFAULT); render();
   try {
-    const [c, d] = await Promise.all(['cards', 'decks'].map(f => fetch(`data/${f}.json`).then(r => { if (!r.ok) throw 0; return r.json(); })));
+    const [c, d] = await Promise.all(['cards', 'decks'].map(f => loadJson(`data/${f}.json`)));
     E.init(c, d); $('#stand').textContent = ` (Stand ${new Date(c.date).toLocaleDateString('de-DE')})`;
   } catch { $('#main').innerHTML = '<div class="empty"><h2>Karten konnten nicht geladen werden</h2><p>Prüfe deine Internetverbindung und lade die Seite neu.</p></div>'; return; }
   const s = store.get('deck', null);
