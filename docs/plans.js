@@ -1,6 +1,6 @@
 // Ziele und Siegpläne: Welche Karten braucht ein Wunsch wirklich? Kartennamen sind geprüft, siehe tools/test-wish.mjs.
 // Gruppe: [Anzeige, gewünschte Kartenzahl, [[Karte, Kopien], …] nach Wichtigkeit, austauschbar?]
-const GUARD = [['Waboku', 3], ['Threatening Roar', 3], ['Spirit Barrier', 2], ['Swords of Revealing Light', 2], ['One Day of Peace', 1], ['Thunder of Ruler', 2], ['Negate Attack', 2], ['Hallowed Life Barrier', 2]];
+const GUARD = [['Waboku', 3], ['Threatening Roar', 3], ['Spirit Barrier', 2], ['Swords of Revealing Light', 2], ['One Day of Peace', 1], ['Thunder of Ruler', 2], ['Negate Attack', 2], ['Hallowed Life Barrier', 2], ['Boo-Boo Game', 3], ['Impenetrable Attack', 2]];
 
 export const GOALS = [
   { id: 'nodamage', name: 'keinen Kampfschaden erhalten',

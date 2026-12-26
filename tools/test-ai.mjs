@@ -15,10 +15,24 @@ assert.equal(A.readAnswer('1x Waboku∖\n1x Raigeki ,', R).picks.size, 2); asser
 
 // Was die Seite als Anfrage verschickt, muss sie als Antwort auch wieder lesen können
 const w = W.parseWish('Dino-Deck ausgelegt auf Ausrüstungszauber'), d = E.build({ main: new Map(), extra: new Map() }, R, w.style, 1, { plan: W.planOf(w) });
-const p = A.chatPrompt('Dino', R, d), back = A.readAnswer(p.split('ersetze den Rest:\n')[1].split('\n\n')[0], R);
+const p = A.chatPrompt('Dino', R, d), back = A.readAnswer(p.split('ähnlich starke Karten:\n')[1].split('\n\n')[0], R);
 assert.equal([...back.picks.values()].reduce((x, y) => x + y), E.size(d.main) + E.size(d.extra));
 
 const g = W.parseWish('Zombies'), r = A.readAnswer('3x Mezuki\n3x Gozuki\n2x Dice Jar\n1x Doomkaiser Dragon\nPLAN: Würfeln.', R), group = ['KI', 75, [...r.picks].map(([i, n]) => [en(i), n])];
 const b = E.build({ main: new Map(), extra: new Map() }, R, g.style, 1, { plan: { only: false, skip: new Set(), groups: [group] }, lead: r.picks });
 assert.equal(E.size(b.main), 40); assert.equal(E.deckProblems(b, R).length, 0); for (const i of r.picks.keys()) assert(b.main.has(i) || b.extra.has(i), 'KI-Karte fehlt: ' + en(i));
-console.log('KI-Hilfe in Ordnung');
+
+// Die KI kennt unsere Skala nicht: Auch viel zu starke oder zu schwache Vorschläge müssen im Regelcode landen
+let fit = 0, all = 0;
+for (const d of E.DB.decks.filter((x, k) => k % 115 === 7)) for (const o of [{ cx: 1.5, pw: 2 }, { cx: 2.5, pw: 6 }, { cx: 4, pw: 8 }]) {
+  const q = { ...R, ...o }, picks = new Map(); for (const m of [d.main, d.extra]) for (const [i, n] of m) if (C[i].real && !E.cardProblem(C[i], q)) picks.set(i, Math.min(n, C[i].ban[q.ban]));
+  const x = A.buildFrom({ picks, dropped: [] }, W.parseWish(''), q, null); all++; fit += E.inBand(x, q);
+  assert.equal(E.deckProblems(x, q).length, 0); assert(E.size(x.main) >= 40 && E.size(x.main) <= 60 && E.size(x.extra) <= 15);
+}
+assert(fit >= all * .9, `nur ${fit} von ${all} im Regelcode`);
+// True Exodia: Aufgaben, die die KI vergisst (Feld räumen), ergänzt die Seite
+{ const q = { ...R, cx: 2.5, pw: 6, ban: 0 }, z = W.parseWish('true exodia, no fight damage'), n = x => E.DB.cards.find(c => c.en === x).i;
+  const x = A.buildFrom(A.readAnswer('2x True Exodia\n1x Exodia the Forbidden One\n3x Give and Take\n3x Unexpected Dai\n3x Tri-Wight\n3x Waboku\n3x Threatening Roar\n3x Infinite Impermanence\n3x One Day of Peace', q), z, q, W.planOf(z));
+  assert(E.inBand(x, q)); assert(!x.main.has(n('Exodia the Forbidden One'))); assert(x.parts.find(p => p[0] === 'Gegnerisches Feld räumen')[1].reduce((s, i) => s + x.main.get(i), 0) >= 4);
+  const l = x.parts.flatMap(p => p[1]); assert.equal(l.length, new Set(l).size); }
+console.log('KI-Hilfe in Ordnung, im Regelcode:', fit, '/', all);

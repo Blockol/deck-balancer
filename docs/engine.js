@@ -253,7 +253,7 @@ function buildOnce(seed, r, style, variant, opt) {
       for (const d of models) for (const [i, n] of d.main) { const o = seen.get(i) || [0, 0]; o[0]++; o[1] += n; seen.set(i, o); }
       const rank = (l, want) => l.map(c => {
         const o = seen.get(c.i) || [0, 0], mine = c.needR.some(x => style.races.has(x)) ? 1.5 : 0, near = own(c) ? 2 : 0;
-        return [c, Math.sqrt(o[0]) + mine + near - Math.abs(c.pw - wantPw) * .35 - Math.abs(c.cx - wantCx) * .2, o[0] ? Math.max(1, Math.round(o[1] / o[0])) : 2];
+        return [c, Math.sqrt(o[0]) + mine + near + (lead.has(c.i) ? 4 : 0) - Math.abs(c.pw - wantPw) * .35 - Math.abs(c.cx - wantCx) * .2, o[0] ? Math.max(1, Math.round(o[1] / o[0])) : 2];
       }).sort((a, b) => b[1] - a[1]).slice(0, want + 3).map(([c, , n]) => [c.en, n]);
       const allowed = c => ok[c.i] && !c.extra && suits(c) && (!c.arch || own(c)) && (own(c) || (!c.rel.length && (!c.rela.length || c.rela.some(major))));
       const mainL = rank(C.filter(c => isKind(c, k) && wearable(c) && allowed(c)), k[5]), names = new Set(mainL.map(x => x[0]));
@@ -322,7 +322,7 @@ function buildOnce(seed, r, style, variant, opt) {
     [...m].filter(x => x[1] >= 3 && !C[x[0]].kind).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(x => keep.add(x[0]));
   }
   let goal = Math.max(40, Math.min(60, Math.max(size(main), opt.size || 0)));
-  const parts = [];
+  const parts = [], role = new Map();                                    // role: Karte -> Karten mit derselben Aufgabe
   if (plan) for (const [label, want, list, loose] of plan.groups) {      // erst die Karten, die der Wunsch wirklich braucht
     const got = []; let n = 0;
     const order = list.map(([en, k], j) => [C.find(c => c.en === en), k, j + (list.length > 4 ? noise[j + label.length] * (variant > 1 ? 4 : 0) : 0)]).sort((a, b) => a[2] - b[2]);
@@ -331,7 +331,7 @@ function buildOnce(seed, r, style, variant, opt) {
       const to = c.extra ? extra : main;
       if (to.has(c.i)) { n += to.get(c.i); got.push(c.i); continue; }
       const room = Math.min(want - n, (c.extra ? 15 : goal) - size(to), k, limit(c)); if (!ok[c.i] || room <= 0) continue;
-      to.set(c.i, room); n += room; got.push(c.i); if (!loose) keep.add(c.i);
+      to.set(c.i, room); n += room; got.push(c.i); if (!loose) { keep.add(c.i); role.set(c.i, list.map(([en, m]) => [C.find(x => x.en === en), m]).filter(([x]) => x && ok[x.i])); }
     }
     parts.push([label, got, list]);
   }
@@ -387,31 +387,30 @@ function buildOnce(seed, r, style, variant, opt) {
   for (const [c] of pool) { const room = wantX - size(extra); if (room <= 0) break; extra.set(c.i, Math.max(1, Math.min(Math.round(copies[c.i]) || 1, limit(c), room))); }
 
   // Feinabstimmung: Karten tauschen, bis Komplexität und Stärke im Zielbereich liegen
-  const err = d => { const v = rate(d); return Math.max(0, Math.abs(v.cx - T.cx) / T.dcx - .7) + Math.max(0, Math.abs(v.pw - T.pw) / T.dpw - .7); };
+  const errRaw = (x, y) => Math.max(0, Math.abs(onScale(DB.cxCuts, x, 1, 5) - T.cx) / T.dcx - .7) + Math.max(0, Math.abs(onScale(DB.pwCuts, y, 0, 100) - T.pw) / T.dpw - .7);
+  const err = d => errRaw(rawOf('cx', d), rawOf('pw', d));
   const cand = C.filter(c => !c.extra && ok[c.i] && usable(c)).map(c => [c, value(c)]).sort((a, b) => b[1] - a[1]).slice(0, 700);
   const deck = { main, extra };
-  const gain = start ? 40 : 12;
+  const gain = start || lead.size ? 40 : 12;
   let swaps = 0;
   while (err(deck) > 0 && swaps < 45) {
     const e0 = err(deck); let best = null, bs = 0;
-    const { h } = counts();
+    const { h } = counts(), x0 = rawOf('cx', deck), y0 = rawOf('pw', deck), per = 40 / 52 / size(main);
     for (const m of [main, extra]) for (const [i, n] of [...m]) {
-      if (fixed.has(i) || keep.has(i)) continue;
-      const c = C[i], loss = value(c);
-      m.delete(i);
-      if (m === extra) { const g = (e0 - err(deck)) * gain - Math.max(0, loss) * .5; if (g > bs) { bs = g; best = [m, i, null, 0]; } }
-      const opts = m === extra ? pool : cand;
+      if (fixed.has(i) || (keep.has(i) && !role.has(i))) continue;
+      const c = C[i], loss = value(c), same = role.get(i);               // wichtige Karten nur gegen solche mit derselben Aufgabe
+      const w = n * (m === extra ? .8 / 52 : per);                        // ein Tausch ändert die Rohwerte linear, das spart die ganze Neuberechnung
+      if (m === extra && !same) { const g = (e0 - errRaw(x0 - c.cx * w, y0 - c.pw * w)) * gain - Math.max(0, loss) * .5; if (g > bs) { bs = g; best = [m, i, null, 0]; } }
+      const opts = same ? same.filter(([o]) => o.extra === c.extra).map(([o]) => [o, value(o)]) : m === extra ? pool : cand;
       for (const [o, v] of opts) {
-        if (o.i === i || m.has(o.i) || o.kind !== c.kind || limit(o) < n || (heavy(o) && !heavy(c) && h + n > 6)) continue;
-        m.set(o.i, n);
-        const g = (e0 - err(deck)) * gain - Math.max(0, loss - v) * .6;
-        m.delete(o.i);
+        if (o.i === i || m.has(o.i) || (o.kind !== c.kind && !same) || limit(o) < n || (heavy(o) && !heavy(c) && h + n > 6)) continue;
+        const g = (e0 - errRaw(x0 + (o.cx - c.cx) * w, y0 + (o.pw - c.pw) * w)) * gain - Math.max(0, loss - v) * .6;
         if (g > bs) { bs = g; best = [m, i, o.i, n]; }
       }
-      m.set(i, n);
     }
     if (!best) break;
     best[0].delete(best[1]); if (best[2] !== null) best[0].set(best[2], best[3]);
+    if (role.has(best[1])) { keep.add(best[2]); role.set(best[2], role.get(best[1])); keep.delete(best[1]); role.delete(best[1]); }
     swaps++;
   }
   for (const i of [...extra.keys()]) if (!fixed.has(i) && !keep.has(i) && !(start && start.extra.has(i)) && !summonable(C[i])) extra.delete(i);

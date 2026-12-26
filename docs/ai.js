@@ -1,6 +1,6 @@
 // KI-Hilfe, freiwillig: Anfrage für ChatGPT oder Gemini schreiben und die kopierte Antwort lesen.
 // Die KI schlägt nur Karten vor. Bannliste, Regelcode und Auffüllen übernimmt immer engine.js.
-import { DB, ERAS, BANS, MECH, cardProblem, norm } from './engine.js';
+import { DB, ERAS, BANS, MECH, build, cardProblem, distance, inBand, norm, target } from './engine.js';
 
 export function chatPrompt(wish, rules, draft, w = {}) {
   const off = MECH.filter((_, j) => !(rules.mech >> j & 1)), no = [rules.noHand && 'keine Handtraps', rules.noNeg && 'keine Karten, die Effekte annullieren', rules.noFlood && 'keine Dauersperren'].filter(Boolean);
@@ -18,10 +18,10 @@ Wichtig: Ich will ${w.goals.map(g => g.name).join(' und ')}.` : ''}
 
 Überlege zuerst, wie das Deck gewinnen soll. Nimm nur Karten, die diesem Plan helfen, und nicht einfach alle Karten mit ähnlichem Namen. Prüfe, ob sich die Karten laut ihrem Text wirklich zusammen spielen lassen. Verwende nur Karten, die es wirklich gibt.
 
-Dieser Entwurf stammt von einem einfachen Programm. Übernimm, was passt, und ersetze den Rest:
+Dieser Entwurf stammt von einem einfachen Programm. Er hat schon die richtige Stärke. Ersetze, was nicht zum Plan passt, durch ähnlich starke Karten:
 ${l(draft.main)}${draft.extra.size ? '\n' + l(draft.extra) : ''}
 
-Antworte genau so, mit den englischen Kartennamen und ohne weitere Erklärungen:
+Antworte genau so, mit den englischen Kartennamen, die wichtigsten Karten zuerst und ohne weitere Erklärungen:
 3x Kartenname
 1x Kartenname
 PLAN: zwei bis drei Sätze auf Deutsch, wie das Deck gewinnt`;
@@ -44,4 +44,29 @@ export function readAnswer(text, rules) {
   }
   if (!r.picks.size) throw new Error('Darin habe ich keine Karten erkannt. Kopiere die ganze Antwort der KI.');
   return r;
+}
+
+/** Macht aus dem Vorschlag der KI ein Deck, das zum Regelcode passt. Die KI kennt unsere Skala nicht, darum gleicht die Seite aus:
+    Erst bleiben alle Karten der KI fest, dann immer weniger; die wichtigsten (zuerst genannten) bleiben am längsten. */
+export function buildFrom(a, w, rules, plan, seed = { main: new Map(), extra: new Map() }) {
+  const strict = !!(plan && plan.only), picks = new Map(a.picks), dropped = [...a.dropped];
+  if (strict) for (const i of plan.skip) if (picks.delete(i)) dropped.push([i, 'hilft dem Plan nicht']);
+  const s = { main: new Map(seed.main), extra: new Map(seed.extra) };
+  for (const [i, n] of w.add) (DB.cards[i].extra ? s.extra : s.main).set(i, n);
+  const list = [...picks].filter(([i]) => !s.main.has(i) && !s.extra.has(i)).map(([i, n]) => [DB.cards[i].en, n]), wish = new Map(list), used = new Set();
+  // Aufgaben aus Siegplan und Zielen: Karten der KI haben Vorrang, aber keine Aufgabe bleibt leer
+  const roles = (plan ? plan.groups : []).map(([l, want, c, loose]) => { c.forEach(x => used.add(x[0])); return [l, want, [...c.filter(x => wish.has(x[0])).map(x => [x[0], wish.get(x[0])]), ...c.filter(x => !wish.has(x[0]))], loose]; });
+  const own = list.filter(x => !used.has(x[0])), full = [...picks].reduce((x, [i, n]) => x + (DB.cards[i].extra ? 0 : n), 0), T = target(rules);
+  let best = null; const t0 = Date.now();
+  for (const part of strict ? [0] : [1, .75, .5, .3, .15, 0]) {
+    const k = Math.ceil(own.length * part), ki = [['Idee der KI', 75, own.slice(0, k)], ['Idee der KI', 75, own.slice(k), true]];
+    const groups = [...roles.filter(g => !g[3]), ...ki, ...roles.filter(g => g[3])];
+    const d = build(s, rules, w.style, 1, { avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw, noKinds: w.noKinds, lead: picks, size: Math.min(60, full), plan: { only: strict, skip: strict ? plan.skip : new Set(), groups } });
+    const e = distance(d, T); if (!best || inBand(d, rules) || e < best.e) best = { d, e };
+    if (inBand(d, rules) || Date.now() - t0 > 4000) break;              // die Seite soll nicht hängen
+  }
+  const d = best.d, n = i => (d.main.get(i) || 0) + (d.extra.get(i) || 0), seen = new Set(), parts = new Map();
+  for (const [l, g] of d.parts) { const x = g.filter(i => !seen.has(i)); x.forEach(i => seen.add(i)); if (x.length) parts.set(l, [...(parts.get(l) || []), ...x]); } // jede Karte nur einmal nennen
+  const out = [...picks].map(([i, k]) => [i, k - n(i)]).filter(x => x[1] > 0), into = [...d.main, ...d.extra].map(([i, k]) => [i, k - (picks.get(i) || 0)]).filter(([i, k]) => k > 0 && !w.add.has(i));
+  return { ...d, parts: [...parts], dropped, out, into };
 }

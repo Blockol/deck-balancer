@@ -209,17 +209,11 @@ window.addEventListener('message', e => { // Nachrichten der Erweiterung
 });
 window.postMessage({ db: 'ping' }, location.origin);
 function aiBuild(a) { // Vorschlag der KI übernehmen, den Rest füllt der Assistent nach euren Regeln auf
-  const w = W.parseWish(styleText), p = W.planOf(w), strict = !!(p && p.only);
-  if (strict) for (const i of p.skip) if (a.picks.delete(i)) a.dropped.push([i, 'hilft dem Plan nicht']);
-  const full = [...a.picks].reduce((s, [i, n]) => s + (DB.cards[i].extra ? 0 : n), 0), had = new Set([...pins].filter(i => !wishPins.has(i)));
+  const w = W.parseWish(styleText), had = new Set([...pins].filter(i => !wishPins.has(i)));
   if ([...E.all(deck)].every(i => pins.has(i))) had.clear();
-  const seed = { main: only(deck.main, had), extra: only(deck.extra, had) };
-  if (full < 30 || strict) for (const [i, n] of w.add) (DB.cards[i].extra ? seed.extra : seed.main).set(i, n);
-  const group = ['Von der KI ausgesucht', 75, [...a.picks].map(([i, n]) => [DB.cards[i].en, n])];
-  const plan = { only: false, skip: new Set(), ...(full < 30 || strict ? p : null), groups: strict ? [p.groups[0], group, ...p.groups.slice(1)] : [group, ...(full < 30 && p ? p.groups : [])] }; // beim Siegplan zuerst die Teile, ohne die er nicht geht
-  const r = E.build(seed, rules, full < 30 ? w.style : { ...w.style, kinds: [] }, 1, { avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw, plan, noKinds: w.noKinds, lead: a.picks, size: full });
+  const r = A.buildFrom(a, w, rules, W.planOf(w), { main: only(deck.main, had), extra: only(deck.extra, had) });
   deck = { name: `KI: ${styleText.trim().slice(0, 40) || 'Deck'}`, main: r.main, extra: r.extra }; pins = had; wishPins = new Set(); based = null; variant = 1;
-  note = { cx: w.cx, pw: w.pw, diff: null, parts: r.parts, ai: a, from: '' };
+  note = { cx: w.cx, pw: w.pw, diff: null, parts: r.parts, ai: { ...a, dropped: r.dropped, out: r.out, into: r.into }, from: '' };
   saveDeckState(); if (tab === 'build') render();
 }
 function difference(a, b) {
@@ -234,7 +228,9 @@ function noteHtml() {
     if (note.ai.plan) h += `<p><strong>Plan der KI:</strong> ${esc(note.ai.plan)}</p>`;
     if (note.ai.dropped.length) h += `<p class="hint"><strong>Gestrichen:</strong> ${note.ai.dropped.map(([i, why]) => `${esc(DB.cards[i].de)} (${esc(why)})`).join(', ')}</p>`;
     if (note.ai.unknown.length) h += `<p class="hint bad">Diese Karten gibt es nicht: ${esc(note.ai.unknown.join(', '))}. Die Plätze hat der Assistent gefüllt.</p>`;
+    if (note.ai.out.length || note.ai.into.length) h += `<details><summary>An euren Regelcode angepasst: ${note.ai.out.reduce((s, x) => s + x[1], 0)} Karten der KI raus, ${note.ai.into.reduce((s, x) => s + x[1], 0)} rein</summary><p class="hint"><strong>Raus:</strong> ${l(note.ai.out) || 'keine'}</p><p class="hint"><strong>Rein:</strong> ${l(note.ai.into) || 'keine'}</p></details>`;
   }
+  if (note.ai && !E.inBand(E.rate(deck), rules)) h += '<p class="hint">Näher kommt diese Idee nicht an euren Regelcode, ohne dass sie verloren geht.</p>';
   if (note.plan) h += `<p><strong>Plan: ${esc(note.plan.name)}.</strong> ${esc(note.plan.how)}</p>`;
   for (const [t, g] of note.parts || []) if (g.length) h += `<p class="hint"><strong>${esc(t)}:</strong> ${l(g.map(i => [i, deck.main.get(i) || 0]).filter(x => x[1]))}</p>`;
   if (d) h += d.plus.length + d.minus.length ? `<details><summary>Änderungen gegenüber „${esc(note.from)}“: ${d.plus.reduce((s, x) => s + x[1], 0)} dazu, ${d.minus.reduce((s, x) => s + x[1], 0)} raus</summary>${d.plus.length ? `<p class="hint"><strong>Dazu:</strong> ${l(d.plus)}</p>` : ''}${d.minus.length ? `<p class="hint"><strong>Raus:</strong> ${l(d.minus)}</p>` : ''}</details>` : `<p class="hint">Unverändert übernommen: „${esc(note.from)}“.</p>`;
