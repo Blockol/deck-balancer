@@ -383,10 +383,10 @@ function acctState() {
   const n = Acc.waiting();
   return Acc.problem ? `Noch nicht abgeglichen: ${Acc.problem}${n ? ` ${n === 1 ? 'Eine Änderung wartet' : n + ' Änderungen warten'} auf diesem Gerät.` : ''}` : n ? 'Wird abgeglichen …' : 'Deine Decks sind auf allen Geräten gleich, auf denen du angemeldet bist.';
 }
-const acctBar = () => { const a = Acc.me(); return `<div class="item acctbar"><div><strong>${a ? `Angemeldet als ${esc(a.name)}` : 'Decks auf Handy und PC'}</strong><br><small>${esc(a ? acctState() : Acc.problem || 'Melde dich auf beiden Geräten mit demselben Account an, dann siehst du überall dieselben Decks.')}</small></div><button data-acct>${a ? 'Account' : 'Anmelden'}</button></div>`; };
 function setupAccount() {
   const label = () => { const a = Acc.me(), b = $('#acct'); b.textContent = a ? a.name : 'Anmelden'; b.title = a ? 'Dein Account' : ''; b.classList.toggle('in', !!a); };
-  Acc.setup(store, () => { label(); if (tab === 'mine' && ready) render(); });
+  let was = !!store.get('acct', null);
+  Acc.setup(store, () => { label(); if (was && !Acc.me() && Acc.problem) toast(Acc.problem); was = !!Acc.me(); if (tab === 'mine' && ready) render(); });
   label(); $('#acct').onclick = () => openAccount(); Acc.sync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) Acc.sync(); });
   addEventListener('online', () => Acc.sync());
@@ -426,12 +426,11 @@ function openAccount(fresh = false) {
 // ------------------------------------------------------------ Gespeichert
 function viewMine() {
   const decks = store.get('decks', []), codes = store.get('codes', []);
-  $('#main').innerHTML = `${acctBar()}<h2>Regelcodes</h2><div class="list">${codes.map((c, i) => `<div class="item"><div><strong>${esc(c.name)}</strong><br><small>${esc(c.code)}</small></div><button data-use="${i}">Verwenden</button><button data-dc="${i}">Löschen</button></div>`).join('') || '<p class="hint">Mit „Code merken“ legst du hier Regeln ab, die euch gefallen haben.</p>'}</div>
+  $('#main').innerHTML = `<h2>Regelcodes</h2><div class="list">${codes.map((c, i) => `<div class="item"><div><strong>${esc(c.name)}</strong><br><small>${esc(c.code)}</small></div><button data-use="${i}">Verwenden</button><button data-dc="${i}">Löschen</button></div>`).join('') || '<p class="hint">Mit „Code merken“ legst du hier Regeln ab, die euch gefallen haben.</p>'}</div>
     <h2>Decks</h2><div class="list">${decks.map((d, i) => `<div class="item"><span class="art" data-art="${i}"></span><div><strong>${esc(d.name)}</strong><br><small>Gespeichert mit ${esc(d.code)}</small></div><button data-od="${i}">Öffnen</button><button data-cp="${i}">Für Omega kopieren</button><button data-dd="${i}">Löschen</button></div>`).join('') || `<p class="hint">${Acc.me() ? 'In deinem Account liegt noch kein Deck. Mit „Speichern“ unter einem Deck legst du es hier ab.' : 'Gespeicherte Decks bleiben in diesem Browser. Mit einem Account siehst du sie auch auf deinen anderen Geräten.'}</p>`}</div>`;
   $$('[data-art]').forEach(async e => { try { e.innerHTML = art(await E.parseDeck(decks[e.dataset.art].y)); } catch { /* ohne Bild */ } });
   $('#main').onclick = async e => {
     const b = e.target.closest('button'), s = b && b.dataset; if (!s || tab !== 'mine') return;
-    if ('acct' in s) openAccount();
     if (s.use) { setRules(E.decodeRules(codes[s.use].code)); toast('Regelcode übernommen'); }
     if (s.od) load(await E.parseDeck(decks[s.od].y), decks[s.od].name);
     if (s.cp) copy(decks[s.cp].y, 'Kopiert. In Omega als Clipboard-Deck importieren.');

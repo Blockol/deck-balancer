@@ -60,7 +60,6 @@ nav button[aria-selected=true]::before { background: linear-gradient(#2a86d8, #1
 #acct { position: absolute; z-index: 2; top: 14px; right: 20px; padding: 7px 16px; font-size: 1rem; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #acct.in { font-variant: normal; } #acct.in::before { background: linear-gradient(#17604a, #0b2f2b); }
 .acctform { display: grid; gap: 12px; margin-top: 14px; max-width: 420px; } .acctform .check { display: flex; gap: 8px; align-items: center; } .acctform .dlgfoot { margin-top: 4px; }
-.acctbar { margin-bottom: 26px; }
 
 /* Tafeln */
 .rules, .meters, .outcome, .item, .empty { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 4px; box-shadow: inset 0 0 40px #0b1a4066; }
