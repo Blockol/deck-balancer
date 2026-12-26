@@ -20,6 +20,8 @@ export function init(c, d) {
       kind: frame === 'spell' ? 1 : frame === 'trap' ? 2 : 0, rel: c.rel[i], rela: c.rela[i],
       mech: MKEY.reduce((m, k, j) => m | (frame.includes(k) || (k === 'ritual' && frame === 'spell' && c.races[a[4]] === 'Ritual') ? 1 << j : 0), 0) };
   });
+  for (const c0 of DB.cards) { c0.needR = (c.txr[c0.i] || []).map(j => c.races[j]); c0.needA = (c.txa[c0.i] || []).map(j => c.attr[j]); }
+  DB.aid = c.aid; DB.special = new Set(c.special);
   DB.byId = new Map(DB.cards.map(x => [x.id, x.i]));
   for (let j = 0; j < (c.alts || []).length; j += 2) DB.byId.set(c.alts[j], c.alts[j + 1]); // alternative Kartenbilder
   DB.formats = d.formats;
@@ -132,9 +134,22 @@ const TAGS = [
 const RACE = { drache: 'Dragon', dragon: 'Dragon', krieger: 'Warrior', warrior: 'Warrior', hexer: 'Spellcaster', magier: 'Spellcaster', spellcaster: 'Spellcaster', zombie: 'Zombie', untot: 'Zombie', unterweltler: 'Fiend', dämon: 'Fiend', fiend: 'Fiend', fee: 'Fairy', engel: 'Fairy', fairy: 'Fairy', maschine: 'Machine', machine: 'Machine', roboter: 'Machine', insekt: 'Insect', insect: 'Insect', dinosaur: 'Dinosaur', dino: 'Dinosaur', pflanze: 'Plant', plant: 'Plant', fels: 'Rock', aqua: 'Aqua', fisch: 'Fish', seeschlange: 'Sea Serpent', reptil: 'Reptile', donner: 'Thunder', pyro: 'Pyro', ungeheuer: 'Beast', 'geflügelt': 'Winged Beast', vogel: 'Winged Beast', 'vögel': 'Winged Beast', psi: 'Psychic', cyber: 'Machine', cyberse: 'Cyberse', wyrm: 'Wyrm' };
 const ATT = { finsternis: 'DARK', dunkel: 'DARK', licht: 'LIGHT', erde: 'EARTH', wasser: 'WATER', feuer: 'FIRE', wind: 'WIND' };
 const ALIAS = { 'blauäugig': 'Blue-Eyes', 'weißer drache': 'Blue-Eyes', 'rotäugig': 'Red-Eyes', 'schwarzer magier': 'Dark Magician', 'dunkler magier': 'Dark Magician', 'elementarheld': 'Elemental HERO', 'cyber drache': 'Cyber Dragon', 'antikes antriebs': 'Ancient Gear', 'schwarzflügel': 'Blackwing', 'edelsteinungeheuer': 'Crystal Beast', 'kristallungeheuer': 'Crystal Beast', 'gladiatorungeheuer': 'Gladiator Beast', 'harpyie': 'Harpie', 'sechs samurai': 'Six Samurai', 'augen-restriktion': 'Eyes Restrict', 'exodia': 'Exodia', 'toon': 'Toon', 'held': 'HERO' };
+// Zauber- und Fallenarten als Schwerpunkt: [Schlüssel, Erkennung, Anzeige, Kartenart, Untertyp, gewünschte Zahl]
+export const KINDS = [
+  ['equip', /ausrüst[a-zäöüß]*|equip[a-z]*/, 'Ausrüstungszauber', 1, 'Equip', 9],
+  ['field', /(?:spiel)?feldzauber[a-z]*|field[\s-]?spells?/, 'Spielfeldzauber', 1, 'Field', 4],
+  ['cspell', /permanente[a-z]*\s+zauber[a-z]*|continuous spells?/, 'Permanente Zauber', 1, 'Continuous', 7],
+  ['ctrap', /permanente[a-z]*\s+fallen?[a-z]*|continuous traps?/, 'Permanente Fallen', 2, 'Continuous', 7],
+  ['quick', /schnell(?:spiel)?[\s-]?zauber[a-z]*|quick[\s-]?play(?: spells?)?/, 'Schnellzauber', 1, 'Quick-Play', 8],
+  ['counter', /konterfallen?|counter[\s-]?traps?/, 'Konterfallen', 2, 'Counter', 7],
+];
+export const isKind = (c, k) => c.kind === k[3] && c.race === k[4];
 export function parseStyle(text) {
-  const t = ' ' + String(text || '').toLowerCase() + ' ';
-  const s = { flags: {}, quota: [0, 0, 0], races: new Set(), attrs: new Set(), archs: new Set(), mech: 0, words: [], level: '' };
+  const s = { flags: {}, quota: [0, 0, 0], races: new Set(), attrs: new Set(), archs: new Set(), mech: 0, words: [], level: '', kinds: [] };
+  let t0 = ' ' + String(text || '').toLowerCase() + ' ';
+  for (const k of KINDS) if (k[1].test(t0)) { s.kinds.push(k); t0 = t0.replace(k[1], ' '); }
+  const t = t0;
+  for (const k of s.kinds) s.words.push(k[2]);
   for (const [re, n, f, q] of TAGS) if (re.test(t)) {
     s.words.push(n);
     for (const k in f) s.flags[k] = (s.flags[k] || 0) + f[k];
@@ -159,6 +174,7 @@ function styleScore(c, s) {
   let v = 0;
   for (const k in s.flags) if (c.fl & DB.F[k]) v += s.flags[k] * .5;
   if (!c.kind) { if (s.races.has(c.race)) v += 1.6; if (s.attrs.has(c.attr)) v += 1; }
+  if (s.kinds.some(k => isKind(c, k))) v += 2;
   if (s.archs.has(c.arch)) v += 4;
   if (c.rela.some(a => s.archs.has(a))) v += 1.5;
   if (c.mech & s.mech) v += 1.5;
@@ -170,6 +186,15 @@ function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; 
 
 /** Füllt ein Deck auf. seed = {main, extra} mit festen Karten, style = parseStyle(...), variant = Zahl für andere Ergebnisse. */
 export function build(seed, r, style, variant = 1, opt = {}) {
+  let best = null;
+  for (let pick = 0; pick < 4; pick++) {                                // passt das Ergebnis nicht zum Regelcode, das nächste Vorbild probieren
+    const d = buildOnce(seed, r, style, variant, { ...opt, pick }), t = target(r), e = distance(d, t);
+    if (!best || inBand(d, r) || e < best.e) best = { d, e };
+    if (inBand(d, r) || !d.baseDeck || (opt.plan && opt.plan.only)) break;
+  }
+  return best.d;
+}
+function buildOnce(seed, r, style, variant, opt) {
   // opt: start = Deck, das umgebaut wird; avoid = Karten, die nicht hinein sollen; quota, cx, pw = Wünsche
   const C = DB.cards, F = DB.F, T = target(r), rand = rng(variant * 7919 + 13);
   const main = new Map(seed.main), extra = new Map(seed.extra), fixed = new Set(all(seed));
@@ -177,10 +202,11 @@ export function build(seed, r, style, variant = 1, opt = {}) {
   // „stärker“ oder „einfacher“ zielt auf den Rand des vereinbarten Bereichs, nie darüber hinaus
   if (opt.cx) { T.cx = Math.min(5, Math.max(1, T.cx + opt.cx * T.dcx * .6)); T.dcx *= .5; }
   if (opt.pw) { T.pw = Math.min(100, Math.max(0, T.pw + opt.pw * T.dpw * .6)); T.dpw *= .5; }
-  const plan = opt.plan, named = new Map(plan ? plan.groups.flatMap(g => g[2]).map(([n]) => [n, 1]) : []);
+  let plan = opt.plan; const named = new Map(plan ? plan.groups.flatMap(g => g[2]).map(([n]) => [n, 1]) : []);
   // Ein Siegplan mit only = true besteht nur aus Karten, die ihm nachweislich helfen
-  const ok = C.map(c => c.real && !cardProblem(c, r) && !avoid.has(c.i) && !(plan && (plan.skip.has(c.i) || (plan.only && !named.has(c.en)))));
-  const sScore = C.map(c => style.any ? styleScore(c, style) : 0);
+  const ok = C.map(c => c.real && !cardProblem(c, r) && !avoid.has(c.i) && !(opt.noKinds || []).some(k => isKind(c, k)) && !(plan && (plan.skip.has(c.i) || (plan.only && !named.has(c.en)))));
+  const lead = opt.lead || new Map();                                    // Vorschläge der KI-Hilfe
+  const sScore = C.map(c => (style.any ? styleScore(c, style) : 0) + (lead.has(c.i) ? 3 : 0));
   const noise = C.map(() => rand());
   const wantPw = offScale(DB.pwCuts, T.pw, 0, 100), wantCx = offScale(DB.cxCuts, T.cx, 1, 5);
 
@@ -188,13 +214,15 @@ export function build(seed, r, style, variant = 1, opt = {}) {
   const anchor = new Map();
   for (const i of fixed) anchor.set(i, 3);
   let baseDeck = null;
-  if (start) { for (const i of all(start)) if (ok[i] && !anchor.has(i)) anchor.set(i, .8); } else if (!fixed.size) {
+  if (start) { for (const i of all(start)) if (ok[i] && !anchor.has(i)) anchor.set(i, .8); } else if (!fixed.size || style.races.size || style.archs.size) {
     const ranked = DB.decks.map(d => {
       let st = 0, bad = 0, n = 0;
       for (const m of [d.main, d.extra]) for (const [i, k] of m) { st += sScore[i] * k; n += k; if (!ok[i]) bad += k; }
-      return { d, v: st / n * 2.2 - distance(d, T) * .8 - bad / n * 5 - (d.pile ? 6 : 0) + rand() * .7 };
+      let mon = 0, mine = 0; if (style.races.size) for (const [i, k] of d.main) if (!C[i].kind) { mon += k; if (style.races.has(C[i].race)) mine += k; }
+      const off = style.races.size && mine < mon * .5 ? 5 : 0;          // ein Dino-Deck muss überwiegend Dinos haben
+      return { d, v: st / n * 2.2 - off - distance(d, T) * .8 - bad / n * 5 - (d.pile ? 6 : 0) + rand() * .7 };
     }).sort((a, b) => b.v - a.v);
-    baseDeck = ranked[0] && ranked[0].d;
+    baseDeck = ranked[opt.pick] && ranked[opt.pick].d;
     if (baseDeck) for (const i of all(baseDeck)) if (ok[i]) anchor.set(i, .8);
   }
   const archs = new Map();
@@ -209,6 +237,31 @@ export function build(seed, r, style, variant = 1, opt = {}) {
   let aSum = 0; for (const v of archs.values()) aSum += v;
   const linked = new Set(), races = new Map();
   for (const i of fixed) { C[i].rel.forEach(j => linked.add(j)); if (!C[i].kind) races.set(C[i].race, (races.get(C[i].race) || 0) + 1); }
+
+  // Wer spielt hier mit? Daran misst sich, ob eine Karte laut Text überhaupt zu den Monstern passt
+  const team = [...anchor.keys()].map(i => C[i]).filter(c => !c.kind && (!style.races.size || style.races.has(c.race) || fixed.has(c.i)));
+  const share = f => team.length ? team.filter(f).length / team.length : 0;
+  const suits = c => (!c.needR.length || c.needR.some(x => style.races.has(x)) || share(m => c.needR.includes(m.race)) >= .6)
+    && (!c.needA.length || c.needA.some(x => style.attrs.has(x)) || share(m => c.needA.includes(m.attr)) >= .7);
+  const top = Math.max(0, ...archs.values()), major = a => (archs.get(a) || 0) >= top * .3 && archs.has(a);
+  const own = c => (c.arch && major(c.arch)) || c.rel.some(j => anchor.has(j));
+  const wearable = c => c.race !== 'Equip' || fixed.has(c.i) || own(c) || (suits(c) && !DB.special.has(c.i) && !c.arch);
+  if (style.kinds.length) {                                            // Schwerpunkt: Vorbilder für diese Kartenart, Lücken füllen die Kartentexte
+    const groups = [];
+    for (const k of style.kinds) {
+      const seen = new Map(), models = DB.decks.filter(d => !d.pile && [...d.main].reduce((s, [i, n]) => s + (isKind(C[i], k) ? n : 0), 0) >= Math.min(4, k[5] / 2));
+      for (const d of models) for (const [i, n] of d.main) { const o = seen.get(i) || [0, 0]; o[0]++; o[1] += n; seen.set(i, o); }
+      const rank = (l, want) => l.map(c => {
+        const o = seen.get(c.i) || [0, 0], mine = c.needR.some(x => style.races.has(x)) ? 1.5 : 0, near = own(c) ? 2 : 0;
+        return [c, Math.sqrt(o[0]) + mine + near - Math.abs(c.pw - wantPw) * .35 - Math.abs(c.cx - wantCx) * .2, o[0] ? Math.max(1, Math.round(o[1] / o[0])) : 2];
+      }).sort((a, b) => b[1] - a[1]).slice(0, want + 3).map(([c, , n]) => [c.en, n]);
+      const allowed = c => ok[c.i] && !c.extra && suits(c) && (!c.arch || own(c)) && (own(c) || (!c.rel.length && (!c.rela.length || c.rela.some(major))));
+      const mainL = rank(C.filter(c => isKind(c, k) && wearable(c) && allowed(c)), k[5]), names = new Set(mainL.map(x => x[0]));
+      const help = rank(DB.aid[k[0]].map(i => C[i]).filter(c => !names.has(c.en) && !isKind(c, k) && allowed(c) && (c.kind || !style.races.size || style.races.has(c.race))), 4);
+      groups.push([k[2], Math.ceil(k[5] / style.kinds.length), mainL], [k[2] + ' finden und nutzen', 4, help]);
+    }
+    plan = { only: false, skip: new Set(), ...plan, groups: plan ? plan.only ? plan.groups : [...groups, ...plan.groups] : groups };
+  }
 
   // Nachbarschaft: echte Decks, die dem aktuellen Stand ähneln
   function neighbours() {
@@ -242,6 +295,7 @@ export function build(seed, r, style, variant = 1, opt = {}) {
     const i = c.i;
     let v = use[i] * 6 + sScore[i] * .55 + noise[i] * .5;
     if (linked.has(i)) v += 2.5;
+    if (c.needR.some(x => style.races.has(x))) v += .7;                  // der Kartentext nennt den gewünschten Typ
     if (start && (start.main.has(i) || start.extra.has(i))) v += 2;
     if (aSum) { const own = archs.get(c.arch); if (own) v += 2.2 * own / aSum; for (const a of c.rela) if (archs.has(a)) { v += 1.6 * archs.get(a) / aSum; break; } }
     for (const j of c.rel) if (main.has(j) || extra.has(j)) { v += .8; break; }
@@ -253,7 +307,7 @@ export function build(seed, r, style, variant = 1, opt = {}) {
   };
   const heavy = c => !c.kind && c.lv >= 5 && !(c.fl & F.sp_self) && !c.frame.includes('ritual');
   const limit = c => Math.min(3, c.ban[r.ban]);
-  const usable = c => { if (plan && named.has(c.en)) return true;                                                  // ergibt die Karte in diesem Deck Sinn?
+  const usable = c => { if (!wearable(c)) return false; if (plan && named.has(c.en)) return true;                                                  // ergibt die Karte in diesem Deck Sinn?
     if (c.frame.includes('ritual') || (c.kind === 1 && c.race === 'Ritual')) return use[c.i] > .2 || linked.has(c.i);
     if (c.frame === 'normal' && c.lv <= 4 && c.atk < 1400 && use[c.i] < .2 && !linked.has(c.i)) return false;
     if (c.rel.length && use[c.i] < .1 && !c.rel.some(j => main.has(j) || extra.has(j)) && !archs.has(c.arch)) return false;
@@ -267,16 +321,17 @@ export function build(seed, r, style, variant = 1, opt = {}) {
     const m = new Map(); for (const i of all(start)) for (const j of C[i].rel) if (start.main.has(j)) m.set(j, (m.get(j) || 0) + 1);
     [...m].filter(x => x[1] >= 3 && !C[x[0]].kind).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(x => keep.add(x[0]));
   }
-  let goal = Math.max(40, Math.min(60, size(main)));
+  let goal = Math.max(40, Math.min(60, Math.max(size(main), opt.size || 0)));
   const parts = [];
   if (plan) for (const [label, want, list, loose] of plan.groups) {      // erst die Karten, die der Wunsch wirklich braucht
     const got = []; let n = 0;
     const order = list.map(([en, k], j) => [C.find(c => c.en === en), k, j + (list.length > 4 ? noise[j + label.length] * (variant > 1 ? 4 : 0) : 0)]).sort((a, b) => a[2] - b[2]);
     for (const [c, k] of order) {
       if (!c) continue;
-      if (main.has(c.i)) { n += main.get(c.i); got.push(c.i); continue; }
-      const room = Math.min(want - n, goal - size(main), k, limit(c)); if (!ok[c.i] || room <= 0) continue;
-      main.set(c.i, room); n += room; got.push(c.i); if (!loose) keep.add(c.i);
+      const to = c.extra ? extra : main;
+      if (to.has(c.i)) { n += to.get(c.i); got.push(c.i); continue; }
+      const room = Math.min(want - n, (c.extra ? 15 : goal) - size(to), k, limit(c)); if (!ok[c.i] || room <= 0) continue;
+      to.set(c.i, room); n += room; got.push(c.i); if (!loose) keep.add(c.i);
     }
     parts.push([label, got, list]);
   }
@@ -359,8 +414,8 @@ export function build(seed, r, style, variant = 1, opt = {}) {
     best[0].delete(best[1]); if (best[2] !== null) best[0].set(best[2], best[3]);
     swaps++;
   }
-  for (const i of [...extra.keys()]) if (!fixed.has(i) && !(start && start.extra.has(i)) && !summonable(C[i])) extra.delete(i);
-  return { main, extra, ...rate(deck), parts: parts.map(([l, , list]) => [l, list.map(x => C.find(c => c.en === x[0])).filter(c => c && main.has(c.i)).map(c => c.i)]), based: near.filter(([d]) => d !== baseDeck).slice(0, 3).map(x => x[0]), baseDeck, swaps };
+  for (const i of [...extra.keys()]) if (!fixed.has(i) && !keep.has(i) && !(start && start.extra.has(i)) && !summonable(C[i])) extra.delete(i);
+  return { main, extra, ...rate(deck), parts: parts.map(([l, , list]) => [l, list.map(x => C.find(c => c.en === x[0])).filter(c => c && (main.has(c.i) || extra.has(c.i))).map(c => c.i)]), based: near.filter(([d]) => d !== baseDeck).slice(0, 3).map(x => x[0]), baseDeck, swaps };
 }
 
 // ---------------------------------------------------------------- Import und Export
@@ -381,7 +436,7 @@ export async function toOmega(d) {
   const m = flat(d.main), x = flat(d.extra);
   return b64(await pipe(new Uint8Array([m.length + x.length, 0, ...pack([...m, ...x])]), new CompressionStream('deflate-raw')));
 }
-const norm = s => s.toLowerCase().replace(/[„“”"«»]/g, '').replace(/’/g, "'").replace(/–/g, '-').replace(/\s+/g, ' ').trim();
+export const norm = s => s.toLowerCase().replace(/[„“”"«»]/g, '').replace(/’/g, "'").replace(/–/g, '-').replace(/\s+/g, ' ').trim();
 /** Liest YDKE, Omega-Code, YDK oder eine Liste mit Kartennamen. */
 export async function parseDeck(text) {
   text = text.trim();

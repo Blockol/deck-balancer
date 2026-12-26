@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Deck Balancer KI-Helfer",
+  "version": "1.0",
+  "description": "Bringt deinen Deckwunsch zu ChatGPT oder Gemini und die von dir kopierte Antwort zurück zum Deck Balancer.",
+  "permissions": ["storage", "clipboardRead"],
+  "host_permissions": ["https://blockol.github.io/deck-balancer/*", "https://chatgpt.com/*", "https://gemini.google.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://blockol.github.io/deck-balancer/*"], "js": ["site.js"], "run_at": "document_start" },
+    { "matches": ["https://chatgpt.com/*", "https://gemini.google.com/*"], "js": ["chat.js"] }
+  ]
+}

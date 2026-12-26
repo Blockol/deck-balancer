@@ -1,5 +1,5 @@
 // Versteht Wünsche in freiem Text: Charaktere, Karten dazu oder weg, mehr Zauber, komplexer, turniertauglicher …
-import { DB, parseStyle } from './engine.js';
+import { DB, KINDS, parseStyle } from './engine.js';
 import { GOALS, PLANS } from './plans.js';
 
 // [Erkennung im Text, Suchbegriff, Anzeige, Filter für Decknamen, Ersatzthema]
@@ -25,6 +25,7 @@ const ART = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'the', 'ein', 'ei
 const FILL = new Set([...ART, 'karte', 'karten', 'noch', 'auch', 'bitte', 'dazu', 'zusätzlich', 'monster', 'zauberkarte', 'fallenkarte', 'zauber', 'falle', 'mir', 'gerne', 'mein', 'meine', 'dabei', 'drin', 'x', 'mal', 'mit', 'jeweils', 'nimm', 'nehme', 'nehmen', 'tausch', 'tausche', 'bau', 'baue', 'ich', 'will', 'möchte', 'hätte', 'soll', 'sollen', 'sein', 'werden', 'wird', 'es', 'sie', 'von', 'aus', 'im', 'in']);
 const PLUS = /^(mit|plus|füg|hinzu|dazu|inklusive|inkl|samt|durch|pack|leg|enthält)/, MINUS = /^(ohne|kein|entfern|raus|weg|statt|anstatt|anstelle|ersetz|streich)/;
 const STOP = /^(fusion|fusionen|ritual|synchro|xyz|link|pendel|pendulum|kontrolle|control|combo|kombo|burn|karte|karten|deck|zauber|fallen?|monster|effekte?n?|drachen?|stärker|turnier\w*|änderung\w*|besonder\w*|mehr|weniger|viel\w*|friedhof|angriff|einfach\w*|komplex\w*|modern\w*|gut\w*|stark\w*|schnell\w*|cool\w*|alles?|etwas|wenig\w*|besser\w*|aggressiv\w*|spielstil|schwäch\w*|simpl\w*)$/;
+const SMALL = /^(ausgelegt|basier\w*|aufgebaut|aufbau\w*|fokus\w*|schwerpunkt|spezialisiert|richtung|deck\w*|haben|hätte\w*|will|wollen|wünsche?|brauch\w*|dass?|dieses?|diese[rn]?|welche\w*|damit|dann|oder|nicht|auch|eben|halt|also|gern\w*|unbedingt|vorher|sehr|möglichst|viel\w*|spiel\w*|erstell\w*|mach\w*|geben|gibt|sind|hat|über|unter|gegen|andere\w*|theme|thema|typ|themed|with|based|want|made|that|this|kampfschaden|schaden|zauber\w*|falle\w*|monster\w*|karten?\w*|effekt\w*|änder\w*|power|stärke|kraft|vom|zum|einer|eines|jaden|yugi|kaiba|starke?\w*|komplex\w*|leicht\w*|einfach\w*|turnier\w*|kompetitiv\w*|casual|meta|entspannt\w*|schwächer|harmlos\w*|anspruchsvoll\w*|kaum|kombos?|combos?|permanente\w*|continuous|quick|play|spells?|traps?)$/;
 const NUM = { ein: 0, zwei: 2, drei: 3, 1: 1, 2: 2, 3: 3, '1x': 1, '2x': 2, '3x': 3 };
 
 function index() {
@@ -59,11 +60,13 @@ function guess(words) { // Teilname oder Tippfehler
 }
 
 export function parseWish(text) {
-  const w = { char: null, add: new Map(), remove: new Set(), quota: [0, 0, 0], cx: 0, pw: 0, words: [], unknown: [], goals: [], plan: null, exact: new Set() };
+  const w = { char: null, add: new Map(), remove: new Set(), quota: [0, 0, 0], cx: 0, pw: 0, words: [], unknown: [], goals: [], plan: null, noKinds: [], ignored: [], exact: new Set() };
   let t = ' ' + String(text || '').toLowerCase().replace(/ß/g, 'ß') + ' ';
   for (const c of CHARS) { const re = new RegExp(`(^|[^a-zäöüß])(?:${c[0].source})(?:s|’s|'s)?(?=[^a-zäöüß]|$)`); if (re.test(t)) { w.char = c; t = t.replace(new RegExp(re.source, 'g'), '$1 , '); break; } }
 
   for (const g of GOALS) { const c = t.replace(g.re, ' , '); if (c !== t) { w.goals.push(g); t = c; } }
+
+  for (const k of KINDS) { const c = t.replace(new RegExp(`(?<![a-zäöüß])(?:ohne|keine?n?|without|no)\\s+(?:${k[1].source})`, 'g'), ' , '); if (c !== t) { w.noKinds.push(k); t = c; } }
 
   // Karten: in jedem Satzteil längste Namen zuerst, das Stichwort davor entscheidet über dazu oder weg
   const idx = index(), clean = [];
@@ -115,7 +118,12 @@ export function parseWish(text) {
   if (w.cx) w.words.push(w.cx > 0 ? 'mehr Effekte' : 'einfacher'); if (w.pw) w.words.push(w.pw > 0 ? 'stärker' : 'schwächer');
 
   w.style = parseStyle(clean.join(' ').replace(/\b(mehr|weniger|viele)\b[^.,;]*?\b(kombos?|combos?|fallen|fallenkarten)\b/g, ' '));
-  w.changes = w.add.size + w.remove.size + Math.abs(w.cx) + Math.abs(w.pw) + w.quota.filter(Boolean).length + w.goals.length > 0;
+  if (w.noKinds.length) w.words.push(...w.noKinds.map(k => 'ohne ' + k[2]));
+  // Ehrlich sagen, welche Wörter keine Wirkung haben
+  const known = w.style.words.join(' ').toLowerCase();
+  if (!w.plan) w.ignored = [...new Set(clean.join(' ').split(' '))].filter(x => x.length > 3 && !FILL.has(x) && !STOP.test(x) && !SMALL.test(x) && !known.includes(x) && !parseStyle(x).any && !KINDS.some(k => k[1].test(x)));
+  const theme = w.style.races.size + w.style.archs.size + w.style.attrs.size;
+  w.changes = w.noKinds.length > 0 || (w.style.kinds.length > 0 && !theme) || w.add.size + w.remove.size + Math.abs(w.cx) + Math.abs(w.pw) + w.quota.filter(Boolean).length + w.goals.length > 0;
   w.any = !!w.char || w.changes || w.style.any;
   return w;
 }

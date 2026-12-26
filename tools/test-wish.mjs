@@ -36,5 +36,17 @@ for (const v of [1, 2, 3]) for (const o of [{}, { cx: 2, pw: 3 }, { cx: 4.5, pw:
   if (E.size(d.main) !== 40 || d.extra.size) bad.push('Größe ' + E.size(d.main) + '/' + E.size(d.extra));
   if (d.parts.find(p => p[0] === 'Kein Kampfschaden')[1].reduce((s, i) => s + d.main.get(i), 0) < 7) bad.push('zu wenig Schutz');
 }
+// Schwerpunkte: Die Kartenart muss wirklich im Deck sein und zu den Monstern passen
+const go = (t, v = 1, o = {}) => { const w = W.parseWish(t); return [w, E.build({ main: new Map(w.add), extra: new Map() }, { ...E.DEFAULT, ...o }, w.style, v, { avoid: w.remove, quota: w.quota, plan: W.planOf(w), noKinds: w.noKinds })]; };
+const num = (d, f) => [...d.main].reduce((s, [i, k]) => s + (f(E.DB.cards[i]) ? k : 0), 0);
+for (const v of [1, 2, 3]) for (const [t, race, sub, min] of [['Dino-Deck ausgelegt auf Ausrüstungszauber', 'Dinosaur', 'Equip', 7], ['Krieger mit Ausrüstungszaubern', 'Warrior', 'Equip', 7], ['Feen mit Konterfallen', 'Fairy', 'Counter', 5], ['Dino ohne Ausrüstungszauber', 'Dinosaur', 'Equip', -1]]) {
+  const [, d] = go(t, v), k = num(d, c => c.race === sub), m = num(d, c => !c.kind && c.race === race);
+  if (min < 0 ? k : k < min) bad.push(`${t}, Variante ${v}: ${k}× ${sub}`);
+  if (m < 12) bad.push(`${t}, Variante ${v}: nur ${m} passende Monster`);
+  if (!E.inBand(d, E.DEFAULT)) bad.push(`${t}, Variante ${v}: außerhalb des Regelcodes ${d.cx.toFixed(1)}/${d.pw.toFixed(0)}`);
+  for (const i of d.main.keys()) { const c = E.DB.cards[i]; if (c.race === 'Equip' && c.needR.length && !c.needR.includes(race)) bad.push(`${t}: ${c.en} passt nicht zu ${race}`); }
+}
+for (const v of [1, 2]) { const [, d] = go('Zombies mit Spiegelkraft', v), m = num(d, c => !c.kind && c.race === 'Zombie'); if (m < 12 || !num(d, c => c.en === 'Mirror Force')) bad.push('Zombies mit Spiegelkraft: nur ' + m + ' Zombies'); }
+for (const [t, x] of [['Dino-Deck mit Glücksspiel', ''], ['Dino-Deck Glücksspiel', 'glücksspiel'], ['Dino-Deck ausgelegt auf Ausrüstungszauber', '']]) if (W.parseWish(t).ignored.join() !== x) bad.push('Nicht-verstanden-Hinweis falsch: ' + t);
 bad.forEach(x => console.log('FALSCH', x)); if (!bad.length) console.log('Ziele und Siegpläne in Ordnung'); n += bad.length;
 console.log('Wünsche verstanden:', ok, '/', n); process.exitCode = ok === n ? 0 : 1;

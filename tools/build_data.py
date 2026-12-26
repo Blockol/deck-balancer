@@ -172,6 +172,28 @@ for i, c in enumerate(raw):
     q = set(re.findall(r'"([^"]{3,60})"', c["desc"])) - {c["name"]}
     rel.append(sorted(byname[x] for x in q if x in byname))
     rela.append(sorted(ai[x] for x in q if x in ai))
+# Welche Typen und Eigenschaften setzt ein Kartentext voraus? Welche Karten suchen oder belohnen eine Zauber-/Fallenart?
+MRACE = [r for r in RACES if r and any(r == c["race"] for c in raw if c["frameType"] not in ("spell", "trap"))]
+KINDS = {"equip": "Equip (?:Spell|Card)", "field": "Field Spell", "cspell": "Continuous Spell", "ctrap": "Continuous Trap", "quick": "Quick-Play Spell", "counter": "Counter Trap"}
+txr, txa, aid, bad = {}, {}, {k: [] for k in KINDS}, []
+for i, c in enumerate(raw):
+    if c["frameType"].startswith("normal"):
+        continue
+    t = re.sub(r'"[^"]*"|\([^)]*\)', " ", c["desc"])
+    u = re.sub(r"(non[- ]|treated as (a |an )?|becomes? (a |an )?)[A-Z][\w-]+( [Bb]east| Serpent)?", " ", t)
+    rs = [RACES.index(r) for r in sorted(MRACE, key=len, reverse=True) if (n := re.subn(rf"(?<![\w-]){r}(?=[ ,]|-Type)(?! Serpent|-Warrior)", " ", u)) and n[1] and (u := n[0])]
+    at = [k for k, a in enumerate(ATTR) if a and re.search(rf"\b{a}\b", u)]
+    if rs: txr[i] = rs
+    if at: txa[i] = at
+    for k, w in KINDS.items():
+        if re.search(rf"(add|set|equip|activate|place|send|reveal)\b[^.]*{w}s?\b[^.]*(your (hand and/or |hand, |hand or )?(deck|gy|graveyard))|for each [^.]*{w}", t, re.I) \
+                and not re.search(rf"^(If an? (Xyz|Fusion|Synchro|Ritual|Link)|Your opponent)|(destroy|negate)[^.]{{0,30}}all {w}", t):
+            aid[k].append(i)
+    if c["race"] == "Equip" and re.search(r"opponent's (monster|side)|monster your opponent controls|(equipped monster|this card) cannot attack|equipped monster loses|is decreased|effects are (also )?negated|Downgrade|become 100\b|same name", t) \
+            and not re.search(r"battles (an|your) opponent's monster", t):
+        bad.append(i)
+    if c["race"] == "Equip" and re.search(r"equip (only )?(this card )?to[^.]*(\"|Level|Fusion|Synchro|Xyz|Link|Ritual|Normal|Spirit|Gemini|equipped with)|with an ATK of|(Fusion|Ritual) Monster in your GY", c["desc"], re.I):
+        bad.append(i)  # nur für bestimmte Karten
 out = []
 for k, (d, main, extra) in enumerate(decks):
     flat = lambda q: [v for i, n in q.items() for v in (i, n)]
@@ -184,7 +206,7 @@ def dump(name, o):
 os.makedirs(OUT, exist_ok=True)
 dump("cards.json", {"date": datetime.date.today().isoformat(), "flags": FLAGS + ["tuner"], "frames": FRAMES,
                     "races": RACES, "attr": ATTR, "arch": ARCH, "cxCuts": cc, "pwCuts": pc, "cards": cards,
-                    "rel": rel, "rela": rela,
+                    "rel": rel, "rela": rela, "txr": txr, "txa": txa, "aid": aid, "special": sorted(set(bad)),
                     "alts": [v for k, i in idx.items() if k != raw[i]["id"] for v in (k, i)]})
 dump("texts.json", texts)
 dump("decks.json", {"formats": FORMATS, "decks": out})
