@@ -183,7 +183,7 @@ function aiHtml() {
 }
 function aiPrompt() {
   const w = W.parseWish(styleText), d = E.build({ main: new Map(w.add), extra: new Map() }, rules, w.style, 1, { avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw, plan: W.planOf(w), noKinds: w.noKinds });
-  return A.chatPrompt(styleText.trim(), rules, d);
+  return A.chatPrompt(styleText.trim(), rules, d, w);
 }
 function aiTake(text) {
   try { const a = A.readAnswer(text, rules); aiAnswer = ''; aiSay = 'Deck übernommen.'; aiBuild(a); if (tab !== 'build') go('build'); toast('Deck von der KI übernommen'); return true; }
@@ -209,12 +209,14 @@ window.addEventListener('message', e => { // Nachrichten der Erweiterung
 });
 window.postMessage({ db: 'ping' }, location.origin);
 function aiBuild(a) { // Vorschlag der KI übernehmen, den Rest füllt der Assistent nach euren Regeln auf
-  const w = W.parseWish(styleText), full = [...a.picks].reduce((s, [i, n]) => s + (DB.cards[i].extra ? 0 : n), 0), p = W.planOf(w), had = new Set([...pins].filter(i => !wishPins.has(i)));
+  const w = W.parseWish(styleText), p = W.planOf(w), strict = !!(p && p.only);
+  if (strict) for (const i of p.skip) if (a.picks.delete(i)) a.dropped.push([i, 'hilft dem Plan nicht']);
+  const full = [...a.picks].reduce((s, [i, n]) => s + (DB.cards[i].extra ? 0 : n), 0), had = new Set([...pins].filter(i => !wishPins.has(i)));
   if ([...E.all(deck)].every(i => pins.has(i))) had.clear();
   const seed = { main: only(deck.main, had), extra: only(deck.extra, had) };
-  if (full < 30) for (const [i, n] of w.add) (DB.cards[i].extra ? seed.extra : seed.main).set(i, n);
+  if (full < 30 || strict) for (const [i, n] of w.add) (DB.cards[i].extra ? seed.extra : seed.main).set(i, n);
   const group = ['Von der KI ausgesucht', 75, [...a.picks].map(([i, n]) => [DB.cards[i].en, n])];
-  const plan = { only: false, skip: new Set(), ...(full < 30 ? p : null), groups: [group, ...(full < 30 && p ? p.groups : [])] };
+  const plan = { only: false, skip: new Set(), ...(full < 30 || strict ? p : null), groups: strict ? [p.groups[0], group, ...p.groups.slice(1)] : [group, ...(full < 30 && p ? p.groups : [])] }; // beim Siegplan zuerst die Teile, ohne die er nicht geht
   const r = E.build(seed, rules, full < 30 ? w.style : { ...w.style, kinds: [] }, 1, { avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw, plan, noKinds: w.noKinds, lead: a.picks, size: full });
   deck = { name: `KI: ${styleText.trim().slice(0, 40) || 'Deck'}`, main: r.main, extra: r.extra }; pins = had; wishPins = new Set(); based = null; variant = 1;
   note = { cx: w.cx, pw: w.pw, diff: null, parts: r.parts, ai: a, from: '' };
@@ -230,7 +232,7 @@ function noteHtml() {
   const l = q => q.map(([i, n]) => `${n}× ${esc(DB.cards[i].de)}`).join(', '), d = note.diff; let h = '';
   if (note.ai) {
     if (note.ai.plan) h += `<p><strong>Plan der KI:</strong> ${esc(note.ai.plan)}</p>`;
-    if (note.ai.dropped.length) h += `<p class="hint"><strong>Nach eurem Regelcode gestrichen:</strong> ${note.ai.dropped.map(([i, why]) => `${esc(DB.cards[i].de)} (${esc(why)})`).join(', ')}</p>`;
+    if (note.ai.dropped.length) h += `<p class="hint"><strong>Gestrichen:</strong> ${note.ai.dropped.map(([i, why]) => `${esc(DB.cards[i].de)} (${esc(why)})`).join(', ')}</p>`;
     if (note.ai.unknown.length) h += `<p class="hint bad">Diese Karten gibt es nicht: ${esc(note.ai.unknown.join(', '))}. Die Plätze hat der Assistent gefüllt.</p>`;
   }
   if (note.plan) h += `<p><strong>Plan: ${esc(note.plan.name)}.</strong> ${esc(note.plan.how)}</p>`;

@@ -9,6 +9,10 @@ assert.deepEqual([...a.picks].map(([i, n]) => n + en(i)), ['3Blue-Eyes White Dra
 assert.deepEqual(a.unknown, ['Erfundene Karte']); assert.deepEqual(a.dropped.map(x => en(x[0])), ['Pot of Greed', 'Monster Reborn']); assert.match(a.plan, /^Beschwöre/);
 assert.throws(() => A.readAnswer('Das kann ich nicht.', R));
 
+// ChatGPT kopiert Zeilenumbrüche als Backslash (Fehler vom Nutzer gemeldet)
+const bs = A.readAnswer("2x True Exodia\\\n1x Left Arm of the Forbidden One\\\n2x Shien's Spy\\\r\n3x Waboku\\\nPLAN: Gewinnen.\\", R);
+assert.deepEqual(bs.unknown, []); assert.deepEqual([...bs.picks].map(([i, n]) => n + en(i)), ['2True Exodia', '1Left Arm of the Forbidden One', "2Shien's Spy", '3Waboku']); assert.equal(bs.plan, 'Gewinnen.');
+
 // Was die Seite als Anfrage verschickt, muss sie als Antwort auch wieder lesen können
 const w = W.parseWish('Dino-Deck ausgelegt auf Ausrüstungszauber'), d = E.build({ main: new Map(), extra: new Map() }, R, w.style, 1, { plan: W.planOf(w) });
 const p = A.chatPrompt('Dino', R, d), back = A.readAnswer(p.split('ersetze den Rest:\n')[1].split('\n\n')[0], R);
