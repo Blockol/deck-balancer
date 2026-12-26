@@ -13,6 +13,14 @@ assert.throws(() => A.readAnswer('Das kann ich nicht.', R));
 const bs = A.readAnswer("2x True Exodia\\\n1x Left Arm of the Forbidden One\\\n2x Shien's Spy\\\r\n3x Waboku\\\nPLAN: Gewinnen.\\", R);
 assert.equal(A.readAnswer('1x Waboku∖\n1x Raigeki ,', R).picks.size, 2); assert.deepEqual(bs.unknown, []); assert.deepEqual([...bs.picks].map(([i, n]) => n + en(i)), ['2True Exodia', '1Left Arm of the Forbidden One', "2Shien's Spy", '3Waboku']); assert.equal(bs.plan, 'Gewinnen.');
 
+// Am Handy kopiert ChatGPT alle Karten in eine Zeile, hier dazu Entwurf und Endfassung in einer Antwort (vom Nutzer gemeldet)
+{ const q = { ...R, ban: 0 }, draft = "2x Vampire Lord 3x Vampire Lady 2x Vampire Sorcerer 2x Pyramid Turtle 2x Shadow Vampire 2x Vampire Red Baron 1x Vampire Genesis 3x Vampire Awakening 3x Vampire Domination 2x Vampire Takeover 2x Vampire Kingdom 3x Book of Life 2x Call of the Haunted 2x Torrential Tribute 2x Compulsory Evacuation Device 2x Trap Hole 2x Mystical Space Typhoon 1x Terraforming 1x Monster Reborn 1x Vampire's Curse";
+  const final = "3x Vampire Sorcerer 3x Pyramid Turtle 2x Vampire Lord 2x Vampire Lady 2x Vampire Familiar 1x Shadow Vampire 1x Vampire Red Baron 1x Vampire Duke 1x Vampire's Curse\n\n2x Vampire Kingdom 2x Vampire's Desire 3x Book of Life 1x Monster Reborn 1x Terraforming 2x Mystical Space Typhoon\n\n3x Vampire Domination 2x Vampire Awakening 2x Vampire Takeover 1x Call of the Haunted 2x Torrential Tribute 2x Compulsory Evacuation Device 1x Mirror Force\n\nEXTRA DECK\n\n1x Vampire Sucker 1x Crimson Knight Vampire Bram 1x Dhampir Vampire Sheridan\n\nPLAN: Das Deck setzt auf Vampire.";
+  const show = x => [...x.picks].map(([i, n]) => n + 'x ' + en(i)), want = final.split('\n\nPLAN')[0].replace('EXTRA DECK', '').split(/\s+(?=\dx )/);
+  for (const t of [final, '22s nachgedacht\n\n' + draft + '\n\n' + final, ('22s nachgedacht\n\n' + draft + '\n\n' + final).replace(/\n/g, '\r\n'), final.replace(/\s+/g, ' ')]) {
+    const x = A.readAnswer(t, q); assert.deepEqual(x.unknown, []); assert.deepEqual(x.dropped, []); assert.deepEqual(show(x), want); assert.equal(x.plan, 'Das Deck setzt auf Vampire.'); }
+  assert.deepEqual(show(A.readAnswer(draft, q)).length, 20); }
+
 // Was die Seite als Anfrage verschickt, muss sie als Antwort auch wieder lesen können
 const w = W.parseWish('Dino-Deck ausgelegt auf Ausrüstungszauber'), d = E.build({ main: new Map(), extra: new Map() }, R, w.style, 1, { plan: W.planOf(w) });
 const p = A.chatPrompt('Dino', R, d), back = A.readAnswer(p.split('ähnlich starke Karten:\n')[1].split('\n\n')[0], R);

@@ -196,7 +196,7 @@ function aiBind() {
   if ($('#aiwho')) $('#aiwho').onchange = e => { aiWho = e.target.value; store.set('aiwho', aiWho); viewBuild(); };
   if ($('#aisame')) $('#aisame').onchange = e => { aiSame = e.target.checked; store.set('aisame', aiSame); };
   if ($('#aicopy')) $('#aicopy').onclick = () => copy(aiPrompt(), 'Anfrage kopiert. Füge sie jetzt in deinen Chat ein.');
-  if ($('#aians')) $('#aians').oninput = e => { aiAnswer = e.target.value; if (/^\s*insertFromPaste/.test(e.inputType || '')) aiTake(aiAnswer); };
+  if ($('#aians')) $('#aians').oninput = e => { const more = e.target.value.length - aiAnswer.length; aiAnswer = e.target.value; if (/^\s*insertFromPaste/.test(e.inputType || '') || more > 60) aiTake(aiAnswer); }; // Handy-Tastaturen melden Einfügen oft als Tippen
   if ($('#aiask')) $('#aiask').onclick = async () => {
     const text = (aiSame ? 'Neue Aufgabe: Vergiss alle früheren Decks aus diesem Chat.\n\n' : '') + aiPrompt(); try { await navigator.clipboard.writeText(text); } catch { /* nur Reserve, falls das Eintragen nicht klappt */ }
     aiSay = `Mach in ${AIS[aiWho][0]} weiter: erst Senden, dann bei der Antwort Kopieren.`; $('#aisay').textContent = aiSay;

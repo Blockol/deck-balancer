@@ -26,16 +26,28 @@ Antworte genau so, mit den englischen Kartennamen, die wichtigsten Karten zuerst
 1x Kartenname
 PLAN: zwei bis drei Sätze auf Deutsch, wie das Deck gewinnt`;
 }
+/** Manche Antworten enthalten zwei ganze Decks (Entwurf und Endfassung). Dann zählt das letzte.
+    Ein neues Deck beginnt bei dem Absatz, der Karten wiederholt, wenn davor und ab dort je mindestens 40 Karten stehen. */
+function lastDeck(text) {
+  const blocks = text.split(/\n\s*\n/).map(b => [...b.matchAll(/^\W*(\d)\s*[x×]\s*(.+)$/gim)].map(m => [norm(m[2]), +m[1]])), sum = b => b.flat().reduce((x, c) => x + c[1], 0);
+  let from = 0;
+  for (let k = 1; k < blocks.length; k++) {
+    const old = blocks.slice(from, k), seen = new Set(old.flat().map(c => c[0]));
+    if (sum(old) >= 40 && sum(blocks.slice(k)) >= 40 && blocks[k].some(c => seen.has(c[0]))) from = k;
+  }
+  return text.split(/\n\s*\n/).slice(from).join('\n\n');
+}
 export function readAnswer(text, rules) {
   text = text.replace(/\\/g, '').replace(/[\u200b\ufeff]/g, '').replace(/\u00a0/g, ' '); // Chats kopieren Zeilenumbrüche als „\“ am Zeilenende
   const names = DB.names ||= new Map(DB.cards.flatMap(c => [[norm(c.en), c.id], [norm(c.de), c.id]]));
   const r = { picks: new Map(), plan: '', dropped: [], unknown: [] }, p = text.match(/\bPLAN\b[*\s]*:[*\s]*([\s\S]*)/);
   if (p) { r.plan = p[1].replace(/[*`#]/g, '').trim().slice(0, 600); text = text.slice(0, p.index); }
+  text = lastDeck(text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+(?=\d\s*[x×]\s*[^\s\d])/gi, '\n')); // Am Handy stehen alle Karten in einer Zeile
   for (const raw of text.split('\n')) {
     const l = raw.replace(/[*`|]/g, '').replace(/^\s*(?:[-•–]|\d+[.)])\s+/, '').trim();
     const m = l.match(/^(\d)\s*[x×]\s*(.+)$/i) || (l.match(/^(.+?)\s*[x×]\s*(\d)$/i) || []).map((v, k, a) => k ? a[3 - k] : v);
     if (!m || !m[2]) continue;
-    const tries = [m[2], m[2].replace(/\s*\([^)]*\)\s*$/, ''), m[2].split(/\s+[–—-]\s+/)[0], m[2].split(/:\s/)[0], m[2].replace(/[^\p{L}\p{N})!?."☆★]+$/u, '')], id = tries.map(x => names.get(norm(x))).find(Boolean);
+    const tries = [m[2], m[2].replace(/\s*\([^)]*\)\s*$/, ''), m[2].split(/\s+[–—-]\s+/)[0], m[2].split(/:\s/)[0], m[2].replace(/[^\p{L}\p{N})!?."☆★]+$/u, ''), m[2].replace(/[^\p{L}\p{N})!?."☆★]*\s(?:(?:main|extra|side)[\s-]*deck|monster|zauber|fallen|spells?|traps?)(?:karten)?\b[^\p{L}]*$/iu, '')], id = tries.map(x => names.get(norm(x))).find(Boolean);
     if (!id) { r.unknown.push(m[2].slice(0, 60)); continue; }
     const c = DB.cards[DB.byId.get(id)], why = c.real ? cardProblem(c, rules) : 'gibt es nicht als spielbare Karte', max = Math.min(3, c.ban[rules.ban]);
     if (why) { r.dropped.push([c.i, why]); continue; }
