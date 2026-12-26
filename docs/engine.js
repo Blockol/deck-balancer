@@ -351,7 +351,7 @@ const unpack = u8 => { const v = new DataView(u8.buffer, u8.byteOffset, u8.byteL
 const pipe = async (u8, s) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(s)).arrayBuffer());
 
 export function toYdke(d) { d = sortDeck(d); return `ydke://${b64(pack(flat(d.main)))}!${b64(pack(flat(d.extra)))}!!`; }
-export function toYdk(d) { d = sortDeck(d); return ['#created by Fair Duell', '#main', ...flat(d.main), '#extra', ...flat(d.extra), '!side', ''].join('\n'); }
+export function toYdk(d) { d = sortDeck(d); return ['#created by Deck Balancer', '#main', ...flat(d.main), '#extra', ...flat(d.extra), '!side', ''].join('\n'); }
 export async function toOmega(d) {
   d = sortDeck(d);
   const m = flat(d.main), x = flat(d.extra);

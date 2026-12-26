@@ -47,12 +47,12 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height:
 input[type=range]::-moz-range-thumb { width: 16px; height: 24px; border: 0; border-radius: 2px; background: #f4fbff; }
 
 /* Kopf */
-.top { position: relative; background: linear-gradient(#000 60%, #02030acc); border-bottom: 1.5px solid var(--edge2); overflow: hidden; text-align: center; padding: 48px 20px 16px; }
+.top { position: relative; background: linear-gradient(#000 60%, #02030acc); border-bottom: 1.5px solid var(--edge2); overflow: hidden; text-align: center; padding: 14px 20px 16px; }
 .top .rays { position: absolute; inset: 0; background: radial-gradient(38% 90% at 50% 46%, #1f8dff66, transparent 70%), repeating-conic-gradient(from 0deg at 50% 46%, #2b8cff24 0 3deg, transparent 3deg 11deg); mask-image: radial-gradient(48% 120% at 50% 46%, #000 10%, transparent); }
-.top svg { position: absolute; left: 50%; top: 6px; height: 140px; transform: translateX(-50%); opacity: .85; }
+.top svg { position: relative; display: block; height: 132px; margin: 0 auto 8px; }
 .logo { position: relative; display: inline-block; padding: 9px 74px; font: 400 clamp(1.35rem, 4.4vw, 2.05rem)/1.2 Michroma, var(--head); text-transform: uppercase; text-shadow: 0 0 14px #1e7dffcc, 0 1px 2px #000; background: linear-gradient(90deg, transparent, #03122ccc 25% 75%, transparent); }
 .logo::before, .logo::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, #9ff0ff 30% 70%, transparent); } .logo::before { top: 0; } .logo::after { bottom: 0; }
-nav { position: relative; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 48px; }
+nav { position: relative; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
 nav button { min-width: 158px; }
 nav button[aria-selected=true]::before { background: linear-gradient(#2a86d8, #123d85) !important; } nav button[aria-selected=true] { background: #c9f4ff !important; }
 
@@ -146,7 +146,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: .9rem; }
   .decks { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; }
 }
 @media (max-width: 520px) {
-  .top { padding: 40px 12px 14px; } .top svg { height: 118px; } .logo { padding: 9px 34px; } nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 38px; } nav button { min-width: 0; padding: 9px 6px !important; }
+  .top { padding: 12px 12px 14px; } .top svg { height: 108px; } .logo { padding: 9px 34px; } nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; } nav button { min-width: 0; padding: 9px 6px !important; }
   .cardinfo { display: block; } .cardinfo img { width: 110px; float: left; margin: 0 14px 8px 0; } .cardinfo .tx { clear: both; } .plate, .plate input { width: 100%; } .plate input { font-size: 1.05rem; }
   .bars { grid-template-columns: 1fr max-content; } .bars div { grid-column: 1 / -1; grid-row: auto; order: 0; }
 }

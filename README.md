@@ -1,4 +1,4 @@
-# Fair Duell
+# Deck Balancer
 
 Website für ausgeglichene Yu-Gi-Oh!-Duelle: Decks bauen, echte Decks finden und vor dem Spiel vergleichen.
 Ein **Regelcode** (z. B. `DUELL-2SA-HZ0E`) enthält alle Einstellungen. Wer denselben Code nutzt, baut und findet Decks nach denselben Regeln.

@@ -24,7 +24,7 @@ export default {
     const fail = (status, error, extra = {}) => Response.json({ error }, { status, headers: { ...head, ...extra } });
     if (req.method === 'OPTIONS') return new Response(null, { headers: head });
     if (req.method !== 'GET') return fail(405, 'Nur GET');
-    if (!ok) return fail(403, 'Nur für die Website Fair Duell');
+    if (!ok) return fail(403, 'Nur für die Website Deck Balancer');
     const to = target(new URL(req.url));
     if (!to) return fail(404, 'Unbekannte Suche');
     const key = new Request(to), cache = caches.default;
