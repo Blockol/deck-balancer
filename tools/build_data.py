@@ -189,7 +189,7 @@ for i, c in enumerate(raw):
         if re.search(rf"(add|set|equip|activate|place|send|reveal)\b[^.]*{w}s?\b[^.]*(your (hand and/or |hand, |hand or )?(deck|gy|graveyard))|for each [^.]*{w}", t, re.I) \
                 and not re.search(rf"^(If an? (Xyz|Fusion|Synchro|Ritual|Link)|Your opponent)|(destroy|negate)[^.]{{0,30}}all {w}", t):
             aid[k].append(i)
-    if c["race"] == "Equip" and re.search(r"opponent's (monster|side)|monster your opponent controls|(equipped monster|this card) cannot attack|equipped monster loses|is decreased|effects are (also )?negated|Downgrade|become 100\b|same name", t) \
+    if c["race"] == "Equip" and re.search(r"[Ee]quip[^.]*(opponent's (monster|side)|your opponent controls)|opponent's monster; equip|(equipped monster|this card) cannot attack|equipped monster loses|is decreased|effects are (also )?negated|Downgrade|become 100\b|same name", t) \
             and not re.search(r"battles (an|your) opponent's monster", t):
         bad.append(i)
     if c["race"] == "Equip" and re.search(r"equip (only )?(this card )?to[^.]*(\"|Level|Fusion|Synchro|Xyz|Link|Ritual|Normal|Spirit|Gemini|equipped with)|with an ATK of|(Fusion|Ritual) Monster in your GY", c["desc"], re.I):

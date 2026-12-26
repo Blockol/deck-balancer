@@ -5,7 +5,7 @@ import { DB, ERAS, BANS, MECH, build, cardProblem, distance, inBand, norm, targe
 export function chatPrompt(wish, rules, draft, w = {}) {
   const off = MECH.filter((_, j) => !(rules.mech >> j & 1)), no = [rules.noHand && 'keine Handtraps', rules.noNeg && 'keine Karten, die Effekte annullieren', rules.noFlood && 'keine Dauersperren'].filter(Boolean);
   const l = m => [...m].map(([i, n]) => `${n}x ${DB.cards[i].en}`).join('\n');
-  return `Baue mir ein Yu-Gi-Oh!-Deck. Mein Wunsch: „${wish}“
+  return `Verfeinere mein Yu-Gi-Oh!-Deck. ${wish ? `Mein Wunsch: „${wish}“` : 'Behalte sein Thema und mach es runder.'}
 
 Regeln:
 - Main Deck genau 40 Karten, Extra Deck höchstens 15, jede Karte höchstens 3-mal
@@ -18,7 +18,7 @@ Wichtig: Ich will ${w.goals.map(g => g.name).join(' und ')}.` : ''}
 
 Überlege zuerst, wie das Deck gewinnen soll. Nimm nur Karten, die diesem Plan helfen, und nicht einfach alle Karten mit ähnlichem Namen. Prüfe, ob sich die Karten laut ihrem Text wirklich zusammen spielen lassen. Verwende nur Karten, die es wirklich gibt.
 
-Dieser Entwurf stammt von einem einfachen Programm. Er hat schon die richtige Stärke. Ersetze, was nicht zum Plan passt, durch ähnlich starke Karten:
+Das ist mein jetziges Deck. ${inBand(draft, rules) ? 'Es hat schon die richtige Stärke. ' : ''}Behalte, was gut zusammenpasst, und ersetze, was nicht zum Plan passt, durch ähnlich starke Karten:
 ${l(draft.main)}${draft.extra.size ? '\n' + l(draft.extra) : ''}
 
 Antworte genau so, mit den englischen Kartennamen, die wichtigsten Karten zuerst und ohne weitere Erklärungen:

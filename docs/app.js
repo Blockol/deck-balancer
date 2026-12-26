@@ -173,21 +173,21 @@ const AIS = { chatgpt: ['ChatGPT', 'https://chatgpt.com/'], gemini: ['Gemini', '
 let aiMode = store.get('ai', 'off'), aiWho = store.get('aiwho', 'chatgpt'), aiOpen = false, aiSay = '', aiAnswer = '', aiExt = '', aiSame = store.get('aisame', true);
 const EXT = 1.1; // neueste Fassung der Erweiterung
 if (!AIMODE.some(m => m[0] === aiMode)) aiMode = 'off'; if (!AIS[aiWho]) aiWho = 'chatgpt';
+const aiReady = () => E.size(deck.main) >= 40; // die KI verfeinert nur ein fertiges Deck
 function aiHtml() {
-  const wish = styleText.trim(), [who, url] = AIS[aiWho], paste = `<label for="aians" class="hint">Antwort hier einfügen, das Deck entsteht sofort</label><textarea id="aians">${esc(aiAnswer)}</textarea>`;
-  const body = aiMode === 'chat' ? `<div class="row"><button class="primary ainow" id="aicopy" ${wish ? '' : 'disabled'}>Anfrage kopieren</button><a href="${url}" target="_blank" rel="noopener">${who} öffnen</a></div>${paste}`
-    : aiMode === 'ext' ? aiExt ? `<div class="row"><button class="primary ainow" id="aiask" ${wish ? '' : 'disabled'}>Mit ${who} bauen</button></div><p class="hint" id="aisay" role="status">${esc(aiSay || 'Erweiterung ist aktiv.')}</p>${parseFloat(aiExt) < EXT ? '<p class="hint">Es gibt eine neue Fassung der Erweiterung, die denselben Chat wiederverwendet: <a href="deck-balancer-erweiterung.zip" download>herunterladen</a>, den Inhalt deines Ordners damit ersetzen und auf der Erweiterungsseite des Browsers auf Neu laden klicken.</p>' : ''}`
+  const can = aiReady(), [who, url] = AIS[aiWho], paste = `<label for="aians" class="hint">Antwort hier einfügen, dein Deck wird sofort verfeinert</label><textarea id="aians">${esc(aiAnswer)}</textarea>`;
+  const body = aiMode === 'chat' ? `<div class="row"><button class="primary ainow" id="aicopy" ${can ? '' : 'disabled'}>Anfrage kopieren</button><a href="${url}" target="_blank" rel="noopener">${who} öffnen</a></div>${can ? paste : ''}`
+    : aiMode === 'ext' ? aiExt ? `<div class="row"><button class="primary ainow" id="aiask" ${can ? '' : 'disabled'}>Mit ${who} verfeinern</button></div><p class="hint" id="aisay" role="status">${esc(aiSay || 'Erweiterung ist aktiv.')}</p>${parseFloat(aiExt) < EXT ? '<p class="hint">Es gibt eine neue Fassung der Erweiterung, die denselben Chat wiederverwendet: <a href="deck-balancer-erweiterung.zip" download>herunterladen</a>, den Inhalt deines Ordners damit ersetzen und auf der Erweiterungsseite des Browsers auf Neu laden klicken.</p>' : ''}`
       : `<p class="hint">Die Erweiterung ist noch nicht installiert. So geht es in Chrome, Edge und Opera am PC:</p><ol class="hint"><li><a href="deck-balancer-erweiterung.zip" download>Erweiterung herunterladen</a> und die ZIP-Datei entpacken.</li><li>Öffne <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>, Opera: <code>opera://extensions</code>) und schalte den Entwicklermodus ein.</li><li>Klicke auf „Entpackte Erweiterung laden“ und wähle den entpackten Ordner.</li><li>Lade diese Seite neu.</li></ol>` : '';
   return `<section><h2>KI-Hilfe</h2><details id="aiset" ${aiOpen ? 'open' : ''}><summary>Einstellung: ${AIMODE.find(m => m[0] === aiMode)[1]}${aiMode === 'off' ? '' : ', ' + who}</summary><div class="aiopts">${AIMODE.map(m => `<label><input type="radio" name="ai" value="${m[0]}" ${m[0] === aiMode ? 'checked' : ''}><span><b>${m[1]}</b><small>${m[2]}</small></span></label>`).join('')}</div>
     ${aiMode === 'off' ? '' : `<label class="hint">Welche KI? <select id="aiwho">${Object.entries(AIS).map(([k, v]) => `<option value="${k}" ${k === aiWho ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>${aiMode === 'ext' ? `<label class="chip"><input type="checkbox" id="aisame" ${aiSame ? 'checked' : ''}>Immer denselben Chat nutzen</label>` : ''}`}</details>
-    ${body}${aiMode !== 'off' && !wish ? '<p class="hint">Beschreibe zuerst oben dein Wunschdeck.</p>' : ''}</section>`;
+    ${body}${aiMode !== 'off' && !can ? '<p class="hint">Erstelle zuerst oben ein Deck. Danach kann die KI es verfeinern.</p>' : ''}</section>`;
 }
 function aiPrompt() {
-  const w = W.parseWish(styleText), d = E.build({ main: new Map(w.add), extra: new Map() }, rules, w.style, 1, { avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw, plan: W.planOf(w), noKinds: w.noKinds });
-  return A.chatPrompt(styleText.trim(), rules, d, w);
+  return A.chatPrompt(styleText.trim(), rules, { ...deck, ...E.rate(deck) }, W.parseWish(styleText));
 }
 function aiTake(text) {
-  try { const a = A.readAnswer(text, rules); aiAnswer = ''; aiSay = 'Deck übernommen.'; aiBuild(a); if (tab !== 'build') go('build'); toast('Deck von der KI übernommen'); return true; }
+  try { if (!aiReady()) throw new Error('Erstelle zuerst ein Deck. Danach kann die KI es verfeinern.'); const a = A.readAnswer(text, rules); aiAnswer = ''; aiSay = 'Deck übernommen.'; aiBuild(a); if (tab !== 'build') go('build'); toast('Deck von der KI verfeinert'); return true; }
   catch (e) { aiSay = e.message; if ($('#aisay')) $('#aisay').textContent = aiSay; toast(e.message); return false; }
 }
 function aiBind() {
@@ -214,8 +214,8 @@ function aiBuild(a) { // Vorschlag der KI übernehmen, den Rest füllt der Assis
   const w = W.parseWish(styleText), had = new Set([...pins].filter(i => !wishPins.has(i)));
   if ([...E.all(deck)].every(i => pins.has(i))) had.clear();
   const r = A.buildFrom(a, w, rules, W.planOf(w), { main: only(deck.main, had), extra: only(deck.extra, had) });
-  deck = { name: `KI: ${styleText.trim().slice(0, 40) || 'Deck'}`, main: r.main, extra: r.extra }; pins = had; wishPins = new Set(); based = null; variant = 1;
-  note = { cx: w.cx, pw: w.pw, diff: null, parts: r.parts, ai: { ...a, dropped: r.dropped, out: r.out, into: r.into }, from: '' };
+  const old = deck; deck = { name: `KI: ${styleText.trim().slice(0, 40) || old.name.replace(/^KI: /, '')}`, main: r.main, extra: r.extra }; pins = had; wishPins = new Set(); based = null; variant = 1;
+  note = { cx: w.cx, pw: w.pw, diff: difference(old, deck), parts: r.parts, ai: { ...a, dropped: r.dropped, out: r.out, into: r.into }, from: old.name };
   saveDeckState(); if (tab === 'build') render();
 }
 function difference(a, b) {
@@ -223,22 +223,23 @@ function difference(a, b) {
   for (const k of ['main', 'extra']) for (const i of new Set([...a[k].keys(), ...b[k].keys()])) { const d = (b[k].get(i) || 0) - (a[k].get(i) || 0); if (d > 0) plus.push([i, d]); if (d < 0) minus.push([i, -d]); }
   return { plus, minus };
 }
+let noteOpen = store.get('noteopen', true);
 function noteHtml() {
   if (!note) return '';
-  const l = q => q.map(([i, n]) => `${n}× ${esc(DB.cards[i].de)}`).join(', '), d = note.diff; let h = '';
+  const l = q => q.map(([i, n]) => `${n}× ${esc(DB.cards[i].de)}`).join(', '), d = note.diff; let h = '', warn = '';                // warn bleibt auch eingeklappt sichtbar
   if (note.ai) {
     if (note.ai.plan) h += `<p><strong>Plan der KI:</strong> ${esc(note.ai.plan)}</p>`;
     if (note.ai.dropped.length) h += `<p class="hint"><strong>Gestrichen:</strong> ${note.ai.dropped.map(([i, why]) => `${esc(DB.cards[i].de)} (${esc(why)})`).join(', ')}</p>`;
-    if (note.ai.unknown.length) h += `<p class="hint bad">Diese Karten gibt es nicht: ${esc(note.ai.unknown.join(', '))}. Die Plätze hat der Assistent gefüllt.</p>`;
+    if (note.ai.unknown.length) warn += `<p class="hint bad">Diese Karten gibt es nicht: ${esc(note.ai.unknown.join(', '))}. Die Plätze hat der Assistent gefüllt.</p>`;
     if (note.ai.out.length || note.ai.into.length) h += `<details><summary>An euren Regelcode angepasst: ${note.ai.out.reduce((s, x) => s + x[1], 0)} Karten der KI raus, ${note.ai.into.reduce((s, x) => s + x[1], 0)} rein</summary><p class="hint"><strong>Raus:</strong> ${l(note.ai.out) || 'keine'}</p><p class="hint"><strong>Rein:</strong> ${l(note.ai.into) || 'keine'}</p></details>`;
   }
-  if (note.ai && !E.inBand(E.rate(deck), rules)) h += '<p class="hint">Näher kommt diese Idee nicht an euren Regelcode, ohne dass sie verloren geht.</p>';
+  if (note.ai && !E.inBand(E.rate(deck), rules)) warn += '<p class="hint">Näher kommt diese Idee nicht an euren Regelcode, ohne dass sie verloren geht.</p>';
   if (note.plan) h += `<p><strong>Plan: ${esc(note.plan.name)}.</strong> ${esc(note.plan.how)}</p>`;
   for (const [t, g] of note.parts || []) if (g.length) h += `<p class="hint"><strong>${esc(t)}:</strong> ${l(g.map(i => [i, deck.main.get(i) || 0]).filter(x => x[1]))}</p>`;
   if (d) h += d.plus.length + d.minus.length ? `<details><summary>Änderungen gegenüber „${esc(note.from)}“: ${d.plus.reduce((s, x) => s + x[1], 0)} dazu, ${d.minus.reduce((s, x) => s + x[1], 0)} raus</summary>${d.plus.length ? `<p class="hint"><strong>Dazu:</strong> ${l(d.plus)}</p>` : ''}${d.minus.length ? `<p class="hint"><strong>Raus:</strong> ${l(d.minus)}</p>` : ''}</details>` : `<p class="hint">Unverändert übernommen: „${esc(note.from)}“.</p>`;
   const up = [note.pw > 0 && rules.pw < 10 && ['pw', 1, 'Stärke', rules.pw + 1], note.pw < 0 && rules.pw > 1 && ['pw', -1, 'Stärke', rules.pw - 1], note.cx > 0 && rules.cx < 5 && ['cx', .5, 'Komplexität', rules.cx + .5], note.cx < 0 && rules.cx > 1 && ['cx', -.5, 'Komplexität', rules.cx - .5]].filter(Boolean);
-  if (up.length) h += `<p class="hint">Das Deck geht jetzt bis an den Rand eures Regelcodes, damit es fair bleibt. Reicht dir das nicht, ändere den Code und schick ihn deinem Freund neu:</p><div class="row">${up.map(u => `<button data-raise="${u[0]}" data-by="${u[1]}">${u[2]} auf ${num(u[3], u[3] % 1 ? 1 : 0)} setzen</button>`).join('')}</div>`;
-  return h ? `<div class="note">${h}</div>` : '';
+  if (up.length) warn += `<p class="hint">Das Deck geht jetzt bis an den Rand eures Regelcodes, damit es fair bleibt. Reicht dir das nicht, ändere den Code und schick ihn deinem Freund neu:</p><div class="row">${up.map(u => `<button data-raise="${u[0]}" data-by="${u[1]}">${u[2]} auf ${num(u[3], u[3] % 1 ? 1 : 0)} setzen</button>`).join('')}</div>`;
+  return h || warn ? `<div class="note">${h ? `<details id="notebox" ${noteOpen ? 'open' : ''}><summary>Erklärung zum Deck</summary>${h}</details>` : ''}${warn}</div>` : '';
 }
 function themeName(d) {
   const a = new Map(); for (const [i, n] of d.main) { const k = DB.cards[i].arch; if (k) a.set(k, (a.get(k) || 0) + n); }
@@ -268,8 +269,9 @@ function viewBuild() {
     <p class="hint based">Karten mit „fest“ bleiben beim Auffüllen erhalten.${based && based.length ? ` Vorbild waren echte Decks: ${based.map(d => `<a href="${esc(linkOf(d))}" target="_blank" rel="noopener">${esc(d.name)}</a>`).join(', ')}.` : ''}</p>`
     : `<div class="empty"><h2>Noch keine Karten</h2><p>Lege ein paar Lieblingskarten hinein und lass den Assistenten den Rest auffüllen. Oder beschreibe nur einen Spielstil und starte direkt.</p></div>`}</div></div>`;
   hits(); aiBind();
+  if ($('#notebox')) $('#notebox').ontoggle = e => { noteOpen = e.target.open; store.set('noteopen', noteOpen); };
   $('#q').oninput = e => { query = e.target.value; hits(); };
-  $('#style').oninput = e => { styleText = e.target.value; const w = W.parseWish(styleText); $('#understood').innerHTML = under(w); $('#go').textContent = goLabel(w); saveDeckState(); if ($('.ainow')) $('.ainow').disabled = !styleText.trim(); };
+  $('#style').oninput = e => { styleText = e.target.value; const w = W.parseWish(styleText); $('#understood').innerHTML = under(w); $('#go').textContent = goLabel(w); saveDeckState(); };
   $('#go').onclick = () => runBuild(false); if ($('#next')) $('#next').onclick = () => runBuild(true);
   if ($('#dname')) $('#dname').onchange = e => { deck.name = e.target.value.trim() || 'Neues Deck'; based = null; note = null; saveDeckState(); };
   if ($('#clear')) $('#clear').onclick = () => { if (confirm('Alle Karten aus diesem Deck entfernen?')) { deck = { name: 'Neues Deck', main: new Map(), extra: new Map() }; pins.clear(); based = null; note = null; saveDeckState(); render(); } };
@@ -283,7 +285,7 @@ function under(w) {
   if (w.remove.size) l.push('ohne ' + [...w.remove].map(n).join(', '));
   if (w.plan) l.push('Plan: ' + esc(w.plan.name));
   l.push(...w.goals.map(g => 'Ziel: ' + esc(g.name)), ...w.words, ...w.style.words.map(esc));
-  return (l.length ? `Verstanden: ${l.join('; ')}.` : styleText.trim() ? 'Dazu erkenne ich nichts. Versuch es mit z. B. Kaiba, Kontrolle, Zombies oder Blue-Eyes.' : '') + (w.ignored.length ? ` <span class="bad">Nicht verstanden, bleibt ohne Wirkung: ${esc(w.ignored.map(x => `„${x}“`).join(', '))}.${aiMode === 'off' ? ' Dabei kann die KI-Hilfe weiter unten helfen.' : ''}</span>` : '') + (w.unknown.length ? ` <span class="bad">Karte nicht gefunden: ${esc(w.unknown.join(', '))}.</span>` : '');
+  return (l.length ? `Verstanden: ${l.join('; ')}.` : styleText.trim() ? 'Dazu erkenne ich nichts. Versuch es mit z. B. Kaiba, Kontrolle, Zombies oder Blue-Eyes.' : '') + (w.ignored.length ? ` <span class="bad">Nicht verstanden, bleibt ohne Wirkung: ${esc(w.ignored.map(x => `„${x}“`).join(', '))}.${aiMode === 'off' ? ' Ist das Deck erstellt, kann die KI-Hilfe weiter unten dabei helfen.' : ''}</span>` : '') + (w.unknown.length ? ` <span class="bad">Karte nicht gefunden: ${esc(w.unknown.join(', '))}.</span>` : '');
 }
 function load(d, name) { deck = { name: name || d.name, main: new Map(d.main), extra: new Map(d.extra) }; pins = new Set(E.all(deck)); based = null; note = null; saveDeckState(); $('#dlg').close(); go('build'); }
 

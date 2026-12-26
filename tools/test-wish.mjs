@@ -46,6 +46,13 @@ for (const v of [1, 2, 3]) for (const [t, race, sub, min] of [['Dino-Deck ausgel
   if (!E.inBand(d, E.DEFAULT)) bad.push(`${t}, Variante ${v}: außerhalb des Regelcodes ${d.cx.toFixed(1)}/${d.pw.toFixed(0)}`);
   for (const i of d.main.keys()) { const c = E.DB.cards[i]; if (c.race === 'Equip' && c.needR.length && !c.needR.includes(race)) bad.push(`${t}: ${c.en} passt nicht zu ${race}`); }
 }
+// Jede Ausrüstung braucht einen Träger im Main Deck (Fehler vom Nutzer gezeigt: Helden-Ausrüstung im Roboter-Deck)
+for (const [t, race] of [['Roboter', 'Machine'], ['Dino', 'Dinosaur'], ['Krieger', 'Warrior'], ['Drachen', 'Dragon'], ['Hexer', 'Spellcaster'], ['Zombies', 'Zombie'], ['Feen', 'Fairy']]) for (const o of [{ cx: 2.5, pw: 6, ban: 0 }, { cx: 2, pw: 3 }]) for (const v of [1, 2]) {
+  const [, d] = go(t + ' und Ausrüstungszauber', v, o), mon = [...d.main.keys()].map(i => E.DB.cards[i]).filter(c => !c.kind);
+  if (num(d, c => !c.kind) < 16) bad.push(`${t} mit Ausrüstung: nur ${num(d, c => !c.kind)} Monster`);
+  if (num(d, c => c.race === 'Equip') < 6) bad.push(`${t} mit Ausrüstung: nur ${num(d, c => c.race === 'Equip')} Ausrüstungen`);
+  for (const i of d.main.keys()) { const c = E.DB.cards[i]; if (c.race === 'Equip' && E.DB.special.has(i) && !mon.some(m => c.rel.includes(m.i) || c.rela.includes(m.arch))) bad.push(`${t}: niemand kann ${c.en} tragen`); }
+}
 for (const v of [1, 2]) { const [, d] = go('Zombies mit Spiegelkraft', v), m = num(d, c => !c.kind && c.race === 'Zombie'); if (m < 12 || !num(d, c => c.en === 'Mirror Force')) bad.push('Zombies mit Spiegelkraft: nur ' + m + ' Zombies'); }
 for (const [t, x] of [['Dino-Deck mit Glücksspiel', ''], ['Dino-Deck Glücksspiel', 'glücksspiel'], ['Dino-Deck ausgelegt auf Ausrüstungszauber', '']]) if (W.parseWish(t).ignored.join() !== x) bad.push('Nicht-verstanden-Hinweis falsch: ' + t);
 bad.forEach(x => console.log('FALSCH', x)); if (!bad.length) console.log('Ziele und Siegpläne in Ordnung'); n += bad.length;

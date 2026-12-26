@@ -245,7 +245,11 @@ function buildOnce(seed, r, style, variant, opt) {
     && (!c.needA.length || c.needA.some(x => style.attrs.has(x)) || share(m => c.needA.includes(m.attr)) >= .7);
   const top = Math.max(0, ...archs.values()), major = a => (archs.get(a) || 0) >= top * .3 && archs.has(a);
   const own = c => (c.arch && major(c.arch)) || c.rel.some(j => anchor.has(j));
-  const wearable = c => c.race !== 'Equip' || fixed.has(c.i) || own(c) || (suits(c) && !DB.special.has(c.i) && !c.arch);
+  // Ausrüstungen für bestimmte Karten nur, wenn deren Träger wirklich im Main Deck sind; ein ähnlicher Name genügt nicht
+  const carriers = [...new Set([...anchor.keys(), ...lead.keys()])].map(i => C[i]).filter(c => !c.kind && !c.extra);
+  const wearable = c => c.race !== 'Equip' || fixed.has(c.i) || (DB.special.has(c.i)
+    ? carriers.some(m => c.rel.includes(m.i)) || c.rela.some(a => carriers.filter(m => m.arch === a).length >= 3)
+    : suits(c) && (!c.arch || own(c) || lead.has(c.i)));
   if (style.kinds.length) {                                            // Schwerpunkt: Vorbilder für diese Kartenart, Lücken füllen die Kartentexte
     const groups = [];
     for (const k of style.kinds) {
@@ -322,6 +326,9 @@ function buildOnce(seed, r, style, variant, opt) {
     [...m].filter(x => x[1] >= 3 && !C[x[0]].kind).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(x => keep.add(x[0]));
   }
   let goal = Math.max(40, Math.min(60, Math.max(size(main), opt.size || 0)));
+  // Genug Monster, vor allem wenn sie Ausrüstungen tragen sollen. Ein vollständiger Vorschlag der KI darf bewusst weniger haben
+  let minMon = style.kinds.some(k => k[0] === 'equip') ? 16 : 12;
+  if (lead.size && !style.kinds.length) { let a = 0, b = 0; for (const [i, n] of lead) if (!C[i].extra) { b += n; if (!C[i].kind) a += n; } if (b >= 35) minMon = Math.min(minMon, a); }
   const parts = [], role = new Map();                                    // role: Karte -> Karten mit derselben Aufgabe
   if (plan) for (const [label, want, list, loose] of plan.groups) {      // erst die Karten, die der Wunsch wirklich braucht
     const got = []; let n = 0;
@@ -330,7 +337,9 @@ function buildOnce(seed, r, style, variant, opt) {
       if (!c) continue;
       const to = c.extra ? extra : main;
       if (to.has(c.i)) { n += to.get(c.i); got.push(c.i); continue; }
-      const room = Math.min(want - n, (c.extra ? 15 : goal) - size(to), k, limit(c)); if (!ok[c.i] || room <= 0) continue;
+      let room = Math.min(want - n, (c.extra ? 15 : goal) - size(to), k, limit(c));
+      if (c.kind && !plan.only) { const q = counts().q; room = Math.min(room, goal - minMon - q[1] - q[2]); } // Platz für genug Monster lassen
+      if (!ok[c.i] || room <= 0 || !wearable(c)) continue;
       to.set(c.i, room); n += room; got.push(c.i); if (!loose) { keep.add(c.i); role.set(c.i, list.map(([en, m]) => [C.find(x => x.en === en), m]).filter(([x]) => x && ok[x.i])); }
     }
     parts.push([label, got, list]);
@@ -356,6 +365,7 @@ function buildOnce(seed, r, style, variant, opt) {
     for (const c of C) {
       if (c.extra || !ok[c.i] || main.has(c.i) || !usable(c)) continue;
       if (heavy(c) && h >= 6) continue;
+      if (c.kind && !(plan && plan.only) && left <= minMon - q[0]) continue;
       let v = value(c);
       const over = q[c.kind] + 1 - quota[c.kind];
       if (over > 0) v -= over * (wish.some(Boolean) ? 3 : .8);
@@ -377,6 +387,7 @@ function buildOnce(seed, r, style, variant, opt) {
     if (c.frame.includes('synchro')) return tuner >= 2;
     if (c.frame.includes('xyz')) return (lv.get(c.lv) || 0) >= 5 || use[c.i] > .35;
     if (c.frame.includes('link')) return c.year <= ERAS[r.era][0] && mon >= 12;
+    if (c.frame.includes('fusion') && c.rela.length && !c.rel.some(j => main.has(j)) && !c.rela.some(a => [...main.keys()].some(j => C[j].arch === a))) return false; // Material eines fremden Themas
     if (c.frame.includes('fusion')) return c.rel.some(j => main.has(j)) || c.rela.some(a => { let k = 0; for (const [i, n] of main) if (C[i].arch === a) k += n; return k >= 4; }) || (fuse >= 1 && use[c.i] > .25);
     return true;
   }
