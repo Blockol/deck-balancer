@@ -35,7 +35,7 @@ export function readAnswer(text, rules) {
     const l = raw.replace(/[*`|]/g, '').replace(/^\s*(?:[-•–]|\d+[.)])\s+/, '').trim();
     const m = l.match(/^(\d)\s*[x×]\s*(.+)$/i) || (l.match(/^(.+?)\s*[x×]\s*(\d)$/i) || []).map((v, k, a) => k ? a[3 - k] : v);
     if (!m || !m[2]) continue;
-    const tries = [m[2], m[2].replace(/\s*\([^)]*\)\s*$/, ''), m[2].split(/\s+[–—-]\s+/)[0], m[2].split(/:\s/)[0]], id = tries.map(x => names.get(norm(x))).find(Boolean);
+    const tries = [m[2], m[2].replace(/\s*\([^)]*\)\s*$/, ''), m[2].split(/\s+[–—-]\s+/)[0], m[2].split(/:\s/)[0], m[2].replace(/[^\p{L}\p{N})!?."☆★]+$/u, '')], id = tries.map(x => names.get(norm(x))).find(Boolean);
     if (!id) { r.unknown.push(m[2].slice(0, 60)); continue; }
     const c = DB.cards[DB.byId.get(id)], why = c.real ? cardProblem(c, rules) : 'gibt es nicht als spielbare Karte', max = Math.min(3, c.ban[rules.ban]);
     if (why) { r.dropped.push([c.i, why]); continue; }

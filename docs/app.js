@@ -125,7 +125,7 @@ function openCard(i, editable) {
   };
   if (!texts) loadTexts().then(() => { const t = $('.tx', d); if (t && d.open) t.textContent = texts[i]; });
 }
-let tp; const loadTexts = () => tp ||= fetch('data/texts.json').then(r => r.json()).then(t => { texts = t; }).catch(() => { tp = null; });
+let tp; const loadTexts = () => tp ||= fetch(`data/texts.json?v=${VERSION}`).then(r => r.json()).then(t => { texts = t; }).catch(() => { tp = null; });
 function addCard(i, k) {
   const c = DB.cards[i], m = c.extra ? deck.extra : deck.main, n = (m.get(i) || 0) + k;
   if (n > 3) return toast('Höchstens 3 Kopien pro Karte.');
@@ -204,7 +204,7 @@ function aiBind() {
 window.addEventListener('message', e => { // Nachrichten der Erweiterung
   if (e.source !== window || e.origin !== location.origin || !e.data) return;
   if (e.data.db === 'hello' && !aiExt) { aiExt = String(e.data.version); if (ready && tab === 'build' && aiMode === 'ext') viewBuild(); }
-  if (e.data.db === 'answer' && ready && typeof e.data.text === 'string') aiTake(e.data.text);
+  if (e.data.db === 'answer' && ready && typeof e.data.text === 'string') outdated(e.data.text).then(old => { if (!old) aiTake(e.data.text); });
   if (e.data.db === 'failed') { aiSay = 'Die Erweiterung antwortet nicht. Lade die Seite neu.'; if ($('#aisay')) $('#aisay').textContent = aiSay; }
 });
 window.postMessage({ db: 'ping' }, location.origin);
@@ -394,6 +394,16 @@ function viewMine() {
 }
 
 // ------------------------------------------------------------ Start
+// Veraltete Seite erkennen: Läuft im Browser noch alter Code, einmal neu laden. Eine Antwort der KI geht dabei nicht verloren.
+const VERSION = $('meta[name=version]')?.content || '', session = { get(k) { try { return sessionStorage.getItem('fd.' + k) || ''; } catch { return ''; } }, set(k, v) { try { sessionStorage.setItem('fd.' + k, v); return true; } catch { return false; } } };
+async function outdated(answer) {
+  try {
+    const r = await fetch('version.json', { cache: 'no-store', signal: AbortSignal.timeout(4000) }), v = r.ok && (await r.json()).version;
+    if (!v || !VERSION || v === VERSION || session.get('tried') === v || !session.set('tried', v)) return false;
+    if (answer) session.set('answer', answer);
+    location.reload(); return true;
+  } catch { return false; }
+}
 let got = 0; const EXPECT = 2.0e6; // ungefähre Größe von cards.json und decks.json zusammen
 async function loadJson(u) {
   const r = await fetch(u); if (!r.ok) throw 0;
@@ -419,16 +429,19 @@ async function readHash() {
   if (d) try { load(await E.parseDeck(d), 'Geteiltes Deck'); } catch { toast('Der Deck-Link ist beschädigt.'); }
 }
 (async () => {
+  if (await outdated()) return;
   setupRules();
   const hash = location.hash;
   setRules(E.decodeRules(store.get('code', '')) || E.DEFAULT); render();
   try {
-    const [c, d] = await Promise.all(['cards', 'decks'].map(f => loadJson(`data/${f}.json`)));
+    const [c, d] = await Promise.all(['cards', 'decks'].map(f => loadJson(`data/${f}.json?v=${VERSION}`)));
     E.init(c, d); $('#stand').textContent = ` (Stand ${new Date(c.date).toLocaleDateString('de-DE')})`;
   } catch { $('#main').innerHTML = '<div class="empty"><h2>Karten konnten nicht geladen werden</h2><p>Prüfe deine Internetverbindung und lade die Seite neu.</p></div>'; return; }
   const s = store.get('deck', null);
-  if (s) try { const p = await E.parseDeck(s.y); deck = { name: s.name, main: p.main, extra: p.extra }; pins = new Set(s.pins.map(x => DB.byId.get(x)).filter(x => x !== undefined)); styleText = s.styleText || ''; } catch { /* leeres Deck */ }
+  if (s) styleText = s.styleText || ''; // auch ohne Karten den Wunschtext behalten
+  if (s) try { const p = await E.parseDeck(s.y); deck = { name: s.name, main: p.main, extra: p.extra }; pins = new Set(s.pins.map(x => DB.byId.get(x)).filter(x => x !== undefined)); } catch { /* leeres Deck */ }
   ready = true; render();
+  const late = session.get('answer'); if (late) { session.set('answer', ''); aiTake(late); }
   if (hash) { history.replaceState(null, '', hash); await readHash(); }
   addEventListener('hashchange', readHash);
   loadTexts();

@@ -8,7 +8,7 @@ Ein **Regelcode** (z. B. `DUELL-2SA-HZ0E`) enthält alle Einstellungen. Wer dens
 - `docs/live.js` ist die Live-Decksuche
 - Schwerpunkte wie „auf Ausrüstungszauber ausgelegt“ (`KINDS` in `docs/engine.js`): Vorbilder aus echten Decks, dazu passende Karten laut Kartentext (`txr`, `txa`, `aid`, `special` in `cards.json`)
 - `docs/ai.js` ist die freiwillige KI-Hilfe: Anfrage für ChatGPT oder Gemini, Antwort einlesen
-- `extension/` ist die Browser-Erweiterung dazu. Sie trägt die Anfrage ein und bringt die kopierte Antwort zurück. Senden und Kopieren bleibt beim Menschen, weil OpenAI das automatische Auslesen von Antworten verbietet. Nach Änderungen `python tools/pack_extension.py` ausführen
+- `extension/` ist die Browser-Erweiterung dazu. Sie trägt die Anfrage ein und bringt die kopierte Antwort zurück. Senden und Kopieren bleibt beim Menschen, weil OpenAI das automatische Auslesen von Antworten verbietet. Vor jedem Hochladen `python tools/stamp.py` ausführen: packt die Erweiterung und vergibt eine Versionsnummer, damit Browser keinen alten Code behalten
 - `docs/plans.js` enthält Ziele („kein Kampfschaden“) und Siegpläne für Karten wie True Exodia, die nur auf eine bestimmte Art gewinnen
 - `docs/wish.js` versteht Wünsche wie „Deck von Kaiba mit Spiegelkraft und mehr Zauberkarten“
 - `worker/` ist der Vermittler bei Cloudflare, der die Suche an YGOPRODeck, MasterDuelMeta und YugiohMeta weiterleitet. Hochladen: im Ordner `worker` `npx wrangler deploy`
