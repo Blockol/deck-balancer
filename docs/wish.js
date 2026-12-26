@@ -1,5 +1,6 @@
 // Versteht Wünsche in freiem Text: Charaktere, Karten dazu oder weg, mehr Zauber, komplexer, turniertauglicher …
 import { DB, parseStyle } from './engine.js';
+import { GOALS, PLANS } from './plans.js';
 
 // [Erkennung im Text, Suchbegriff, Anzeige, Filter für Decknamen, Ersatzthema]
 export const CHARS = [
@@ -17,7 +18,7 @@ export const CHARS = [
   [/yuya(?: sakaki)?/, 'Yuya', 'Yuya', /yuya/i, 'Odd-Eyes'], [/declan(?: akaba)?/, 'Declan', 'Declan', /declan/i, 'D/D'], [/playmaker|yusaku/, 'Playmaker', 'Playmaker', /playmaker|yusaku/i, 'Code Talker'], [/soulburner/, 'Soulburner', 'Soulburner', /soulburner/i, 'Salamangreat'],
 ];
 
-const ALIAS = { 'schwarzer magier': 'Dark Magician', 'dunkler magier': 'Dark Magician', 'schwarzes magiermädchen': 'Dark Magician Girl', 'blauäugiger weißer drache': 'Blue-Eyes White Dragon', 'weißer drache mit eiskaltem blick': 'Blue-Eyes White Dragon', 'rotäugiger schwarzer drache': 'Red-Eyes Black Dragon', 'dunkles loch': 'Dark Hole', 'wiedergeburt': 'Monster Reborn', 'monsterwiedergeburt': 'Monster Reborn', 'fusion': '', 'schwerter des lichts': 'Swords of Revealing Light', 'exodia': 'Exodia the Forbidden One', 'ra': 'The Winged Dragon of Ra', 'slifer': 'Slifer the Sky Dragon', 'obelisk': 'Obelisk the Tormentor' };
+const ALIAS = { 'schwarzer magier': 'Dark Magician', 'dunkler magier': 'Dark Magician', 'schwarzes magiermädchen': 'Dark Magician Girl', 'blauäugiger weißer drache': 'Blue-Eyes White Dragon', 'weißer drache mit eiskaltem blick': 'Blue-Eyes White Dragon', 'rotäugiger schwarzer drache': 'Red-Eyes Black Dragon', 'dunkles loch': 'Dark Hole', 'wiedergeburt': 'Monster Reborn', 'monsterwiedergeburt': 'Monster Reborn', 'fusion': '', 'schwerter des lichts': 'Swords of Revealing Light', 'exodia': 'Exodia the Forbidden One', 'wahre exodia': 'True Exodia', 'echte exodia': 'True Exodia', 'ra': 'The Winged Dragon of Ra', 'slifer': 'Slifer the Sky Dragon', 'obelisk': 'Obelisk the Tormentor' };
 const stem = w => w.length > 4 ? w.replace(/(en|er|es|em|e|n|s)$/, '') : w;
 const toks = s => s.toLowerCase().replace(/[’']s\b/g, 's').replace(/[^a-zà-ÿœ0-9]+/g, ' ').trim().split(' ').filter(Boolean);
 const ART = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'the', 'ein', 'eine', 'einen', 'einem', 'einer', 'a']);
@@ -58,9 +59,11 @@ function guess(words) { // Teilname oder Tippfehler
 }
 
 export function parseWish(text) {
-  const w = { char: null, add: new Map(), remove: new Set(), quota: [0, 0, 0], cx: 0, pw: 0, words: [], unknown: [] };
+  const w = { char: null, add: new Map(), remove: new Set(), quota: [0, 0, 0], cx: 0, pw: 0, words: [], unknown: [], goals: [], plan: null, exact: new Set() };
   let t = ' ' + String(text || '').toLowerCase().replace(/ß/g, 'ß') + ' ';
   for (const c of CHARS) { const re = new RegExp(`(^|[^a-zäöüß])(?:${c[0].source})(?:s|’s|'s)?(?=[^a-zäöüß]|$)`); if (re.test(t)) { w.char = c; t = t.replace(new RegExp(re.source, 'g'), '$1 , '); break; } }
+
+  for (const g of GOALS) { const c = t.replace(g.re, ' , '); if (c !== t) { w.goals.push(g); t = c; } }
 
   // Karten: in jedem Satzteil längste Namen zuerst, das Stichwort davor entscheidet über dazu oder weg
   const idx = index(), clean = [];
@@ -68,7 +71,7 @@ export function parseWish(text) {
   for (const part of t.split(/[.,;:!?\n]+|\b(?:aber|sondern|dafür|sowie|außerdem)\b/)) {
     const k = toks(part), out = []; let pend = [], n = 0, soft = 0;
     const tail = k.some(x => /^(raus|weg|entfern|streich)/.test(x)); if (tail) { mode = -1; live = true; } else if (k.some(x => /^(hinzu|dazu|rein)/.test(x))) { mode = 1; live = true; } else if (!live) mode = 0;
-    const put = i => { if (mode < 0) w.remove.add(i); else w.add.set(i, n || w.add.get(i) || 1); n = 0; live = true; };
+    const put = i => { if (mode < 0) w.remove.add(i); else { w.add.set(i, n || w.add.get(i) || 1); if (n) w.exact.add(i); } n = 0; live = true; };
     const flush = () => {
       const p = pend; pend = []; if (!p.length || !mode) { out.push(...p); return; }
       const s = p.join(' ');
@@ -94,6 +97,7 @@ export function parseWish(text) {
     flush(); clean.push(out.join(' ')); live = false; mode = 0;
   }
   for (const i of w.remove) w.add.delete(i);
+  for (const i of w.add.keys()) { const p = PLANS[DB.cards[i].en]; if (p) { w.plan = { ...p, card: i }; if (!w.exact.has(i)) w.add.set(i, p.copies); break; } }
 
   // Mengen und Niveau
   for (const m of t.matchAll(/\b(mehr|vielen?|weniger|wenig|kaum)\b((?:(?!\b(?:mehr|vielen?|weniger|wenig|kaum|aber|mit|ohne)\b)[^.,;])*)/g)) {
@@ -111,7 +115,15 @@ export function parseWish(text) {
   if (w.cx) w.words.push(w.cx > 0 ? 'mehr Effekte' : 'einfacher'); if (w.pw) w.words.push(w.pw > 0 ? 'stärker' : 'schwächer');
 
   w.style = parseStyle(clean.join(' ').replace(/\b(mehr|weniger|viele)\b[^.,;]*?\b(kombos?|combos?|fallen|fallenkarten)\b/g, ' '));
-  w.changes = w.add.size + w.remove.size + Math.abs(w.cx) + Math.abs(w.pw) + w.quota.filter(Boolean).length > 0;
+  w.changes = w.add.size + w.remove.size + Math.abs(w.cx) + Math.abs(w.pw) + w.quota.filter(Boolean).length + w.goals.length > 0;
   w.any = !!w.char || w.changes || w.style.any;
   return w;
+}
+
+/** Kartengruppen und verbotene Karten für den Deckbau, abgeleitet aus Siegplan und Zielen. */
+export function planOf(w) {
+  const goals = w.goals.map(g => g.group), p = w.plan;
+  if (!p) return goals.length ? { groups: goals, only: false, skip: new Set() } : null;
+  const arch = DB.cards[p.card].arch, groups = [...p.groups.slice(0, 3), ...goals, ...p.groups.slice(3)], names = new Set(groups.flatMap(g => g[2].map(x => x[0])));
+  return { groups, only: true, skip: new Set(DB.cards.filter(c => c.arch === arch && !names.has(c.en) && !w.add.has(c.i)).map(c => c.i)) };
 }

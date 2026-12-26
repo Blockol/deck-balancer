@@ -177,7 +177,9 @@ export function build(seed, r, style, variant = 1, opt = {}) {
   // „stärker“ oder „einfacher“ zielt auf den Rand des vereinbarten Bereichs, nie darüber hinaus
   if (opt.cx) { T.cx = Math.min(5, Math.max(1, T.cx + opt.cx * T.dcx * .6)); T.dcx *= .5; }
   if (opt.pw) { T.pw = Math.min(100, Math.max(0, T.pw + opt.pw * T.dpw * .6)); T.dpw *= .5; }
-  const ok = C.map(c => c.real && !cardProblem(c, r) && !avoid.has(c.i));
+  const plan = opt.plan, named = new Map(plan ? plan.groups.flatMap(g => g[2]).map(([n]) => [n, 1]) : []);
+  // Ein Siegplan mit only = true besteht nur aus Karten, die ihm nachweislich helfen
+  const ok = C.map(c => c.real && !cardProblem(c, r) && !avoid.has(c.i) && !(plan && (plan.skip.has(c.i) || (plan.only && !named.has(c.en)))));
   const sScore = C.map(c => style.any ? styleScore(c, style) : 0);
   const noise = C.map(() => rand());
   const wantPw = offScale(DB.pwCuts, T.pw, 0, 100), wantCx = offScale(DB.cxCuts, T.cx, 1, 5);
@@ -196,7 +198,13 @@ export function build(seed, r, style, variant = 1, opt = {}) {
     if (baseDeck) for (const i of all(baseDeck)) if (ok[i]) anchor.set(i, .8);
   }
   const archs = new Map();
-  for (const [i, w] of anchor) { const c = C[i]; if (c.arch) archs.set(c.arch, (archs.get(c.arch) || 0) + w); }
+  // Eine gewünschte Karte steht nur dann für ihr ganzes Thema, wenn echte Decks oder die Kartentexte das hergeben
+  const themed = i => {
+    const a = C[i].arch, l = DB.decks.filter(d => d.main.has(i) || d.extra.has(i));
+    if (!l.length) return C[i].rela.includes(a) || C.some(c => c.arch === a && c.rel.includes(i)) ? 1 : 0;
+    return l.filter(d => { let n = 0; for (const j of all(d)) if (j !== i && C[j].arch === a) n++; return n >= 3; }).length / l.length;
+  };
+  for (const [i, w] of anchor) { const c = C[i], v = c.arch ? w * (fixed.has(i) ? themed(i) : 1) : 0; if (v) archs.set(c.arch, (archs.get(c.arch) || 0) + v); }
   for (const a of style.archs) archs.set(a, (archs.get(a) || 0) + 6);
   let aSum = 0; for (const v of archs.values()) aSum += v;
   const linked = new Set(), races = new Map();
@@ -245,7 +253,7 @@ export function build(seed, r, style, variant = 1, opt = {}) {
   };
   const heavy = c => !c.kind && c.lv >= 5 && !(c.fl & F.sp_self) && !c.frame.includes('ritual');
   const limit = c => Math.min(3, c.ban[r.ban]);
-  const usable = c => {                                                  // ergibt die Karte in diesem Deck Sinn?
+  const usable = c => { if (plan && named.has(c.en)) return true;                                                  // ergibt die Karte in diesem Deck Sinn?
     if (c.frame.includes('ritual') || (c.kind === 1 && c.race === 'Ritual')) return use[c.i] > .2 || linked.has(c.i);
     if (c.frame === 'normal' && c.lv <= 4 && c.atk < 1400 && use[c.i] < .2 && !linked.has(c.i)) return false;
     if (c.rel.length && use[c.i] < .1 && !c.rel.some(j => main.has(j) || extra.has(j)) && !archs.has(c.arch)) return false;
@@ -260,6 +268,18 @@ export function build(seed, r, style, variant = 1, opt = {}) {
     [...m].filter(x => x[1] >= 3 && !C[x[0]].kind).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(x => keep.add(x[0]));
   }
   let goal = Math.max(40, Math.min(60, size(main)));
+  const parts = [];
+  if (plan) for (const [label, want, list, loose] of plan.groups) {      // erst die Karten, die der Wunsch wirklich braucht
+    const got = []; let n = 0;
+    const order = list.map(([en, k], j) => [C.find(c => c.en === en), k, j + (list.length > 4 ? noise[j + label.length] * (variant > 1 ? 4 : 0) : 0)]).sort((a, b) => a[2] - b[2]);
+    for (const [c, k] of order) {
+      if (!c) continue;
+      if (main.has(c.i)) { n += main.get(c.i); got.push(c.i); continue; }
+      const room = Math.min(want - n, goal - size(main), k, limit(c)); if (!ok[c.i] || room <= 0) continue;
+      main.set(c.i, room); n += room; got.push(c.i); if (!loose) keep.add(c.i);
+    }
+    parts.push([label, got, list]);
+  }
   if (start) {
     goal = Math.max(goal, Math.min(60, size(start.main)));
     for (const [from, to] of [[start.main, main], [start.extra, extra]]) for (const [i, n] of from) if (ok[i] && !to.has(i)) to.set(i, Math.min(n, C[i].ban[r.ban]));
@@ -273,7 +293,7 @@ export function build(seed, r, style, variant = 1, opt = {}) {
     while (size(main) > goal && cut(main, () => true));
     while (size(extra) > 15 && cut(extra, () => true));
   }
-  let guard = 0;
+  let guard = 0, wide = false;
   while (size(main) < goal && guard++ < 60) {
     if (guard % 4 === 1) refresh();
     const { q, h } = counts(), left = goal - size(main);
@@ -286,7 +306,11 @@ export function build(seed, r, style, variant = 1, opt = {}) {
       if (over > 0) v -= over * (wish.some(Boolean) ? 3 : .8);
       if (v > bv) { bv = v; best = c; }
     }
-    if (!best) break;
+    if (!best) {
+      if (!plan || !plan.only || wide) break;                            // zu wenige Plan-Karten erlaubt: mit allgemeinen Zaubern und Fallen auffüllen
+      wide = true; for (const c of C) if (c.kind && c.real && !c.arch && DB.df[c.i] > 20 && !c.rela.length && !cardProblem(c, r) && !avoid.has(c.i)) ok[c.i] = true;
+      continue;
+    }
     const n = use[best.i] > .08 ? Math.round(copies[best.i]) : heavy(best) ? 1 : best.kind === 2 ? 2 : 3;
     main.set(best.i, Math.max(1, Math.min(n, limit(best), left)));
   }
@@ -336,7 +360,7 @@ export function build(seed, r, style, variant = 1, opt = {}) {
     swaps++;
   }
   for (const i of [...extra.keys()]) if (!fixed.has(i) && !(start && start.extra.has(i)) && !summonable(C[i])) extra.delete(i);
-  return { main, extra, ...rate(deck), based: near.filter(([d]) => d !== baseDeck).slice(0, 3).map(x => x[0]), baseDeck, swaps };
+  return { main, extra, ...rate(deck), parts: parts.map(([l, , list]) => [l, list.map(x => C.find(c => c.en === x[0])).filter(c => c && main.has(c.i)).map(c => c.i)]), based: near.filter(([d]) => d !== baseDeck).slice(0, 3).map(x => x[0]), baseDeck, swaps };
 }
 
 // ---------------------------------------------------------------- Import und Export

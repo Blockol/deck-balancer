@@ -149,19 +149,19 @@ async function runBuild(next) {
     building = false;
     if (l.length) { src = l[(variant - 1) % l.length][0]; start = src; if (wasFull) pins = new Set(); }
     else { const k = DB.arch.indexOf(w.char[4]); if (k > 0) w.style.archs.add(k); w.style.any = true; }
-  } else if (wasFull && w.changes) { // vorhandenes Deck umbauen
+  } else if (wasFull && w.changes && (!w.plan || [...E.all(deck)].every(i => pins.has(i)))) { // vorhandenes Deck umbauen
     start = { main: new Map(deck.main), extra: new Map(deck.extra) };
     if ([...E.all(deck)].every(i => pins.has(i))) pins = new Set();
   }
   const seed = { main: only(deck.main, pins), extra: only(deck.extra, pins) };
   for (const i of w.remove) { seed.main.delete(i); seed.extra.delete(i); pins.delete(i); }
   for (const [i, n] of w.add) { const m = DB.cards[i].extra ? seed.extra : seed.main; m.set(i, Math.max(n, m.get(i) || 0)); if (!pins.has(i)) wishPins.add(i); pins.add(i); }
-  const r = E.build(seed, rules, w.style, variant, { start, avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw });
+  const r = E.build(seed, rules, w.style, variant, { start, avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw, plan: W.planOf(w) });
   const old = deck; deck = { name: deck.name, main: r.main, extra: r.extra };
   if (w.char) deck.name = `${w.char[2]}-Deck${w.changes || w.style.any ? ', angepasst' : ''}`;
   else if (!start && (deck.name === 'Neues Deck' || based)) { const f = [...pins][0]; deck.name = f !== undefined ? `Deck mit ${DB.cards[f].de}` : themeName(deck); }
   based = start && !src ? based || [] : [...new Set([src, r.baseDeck, ...(src ? [] : r.based)].filter(Boolean))].slice(0, 3);
-  note = { cx: w.cx, pw: w.pw, diff: start ? difference(start, deck) : null, from: src ? src.name : 'deinem Deck' };
+  note = { plan: w.plan, parts: r.parts, cx: w.cx, pw: w.pw, diff: start ? difference(start, deck) : null, from: src ? src.name : 'deinem Deck' };
   saveDeckState(); if (tab !== 'build') return; render();
   if (innerWidth <= 860) $('.deckhead').scrollIntoView({ block: 'start' });
   if (!E.inBand(r, rules)) toast('Mit diesen Vorgaben komme ich nicht ganz in den Zielbereich.');
@@ -174,6 +174,8 @@ function difference(a, b) {
 function noteHtml() {
   if (!note) return '';
   const l = q => q.map(([i, n]) => `${n}× ${esc(DB.cards[i].de)}`).join(', '), d = note.diff; let h = '';
+  if (note.plan) h += `<p><strong>Plan: ${esc(note.plan.name)}.</strong> ${esc(note.plan.how)}</p>`;
+  for (const [t, g] of note.parts || []) if (g.length) h += `<p class="hint"><strong>${esc(t)}:</strong> ${l(g.map(i => [i, deck.main.get(i) || 0]).filter(x => x[1]))}</p>`;
   if (d) h += d.plus.length + d.minus.length ? `<details><summary>Änderungen gegenüber „${esc(note.from)}“: ${d.plus.reduce((s, x) => s + x[1], 0)} dazu, ${d.minus.reduce((s, x) => s + x[1], 0)} raus</summary>${d.plus.length ? `<p class="hint"><strong>Dazu:</strong> ${l(d.plus)}</p>` : ''}${d.minus.length ? `<p class="hint"><strong>Raus:</strong> ${l(d.minus)}</p>` : ''}</details>` : `<p class="hint">Unverändert übernommen: „${esc(note.from)}“.</p>`;
   const up = [note.pw > 0 && rules.pw < 10 && ['pw', 1, 'Stärke', rules.pw + 1], note.pw < 0 && rules.pw > 1 && ['pw', -1, 'Stärke', rules.pw - 1], note.cx > 0 && rules.cx < 5 && ['cx', .5, 'Komplexität', rules.cx + .5], note.cx < 0 && rules.cx > 1 && ['cx', -.5, 'Komplexität', rules.cx - .5]].filter(Boolean);
   if (up.length) h += `<p class="hint">Das Deck geht jetzt bis an den Rand eures Regelcodes, damit es fair bleibt. Reicht dir das nicht, ändere den Code und schick ihn deinem Freund neu:</p><div class="row">${up.map(u => `<button data-raise="${u[0]}" data-by="${u[1]}">${u[2]} auf ${num(u[3], u[3] % 1 ? 1 : 0)} setzen</button>`).join('')}</div>`;
@@ -196,7 +198,7 @@ function hits() {
 function viewBuild() {
   const n = E.size(deck.main), has = n + E.size(deck.extra) > 0, v = E.rate(deck), st = W.parseWish(styleText);
   $('#main').innerHTML = `<div class="split"><div class="side">
-    <section><h2>Assistent</h2><label for="style" class="hint">Beschreibe dein Wunschdeck: Figur, Spielstil oder Thema, dazu Änderungen wie „mit Spiegelkraft“, „ohne Kuriboh“, „mehr Zauberkarten“ oder „turniertauglicher“.</label>
+    <section><h2>Assistent</h2><label for="style" class="hint">Beschreibe dein Wunschdeck: Figur, Spielstil oder Thema, dazu Änderungen wie „mit Spiegelkraft“, „ohne Kuriboh“, „mehr Zauberkarten“, „kein Kampfschaden“ oder „turniertauglicher“.</label>
       <textarea id="style" placeholder="z. B. das Deck von Kaiba, aber mit Spiegelkraft und mehr Zauberkarten">${esc(styleText)}</textarea><p id="understood" class="hint">${under(st)}</p>
       <div class="row"><button class="primary" id="go">${goLabel(st)}</button>${n >= 40 ? '<button id="next">Andere Variante</button>' : ''}</div></section>
     <section><h2>Karten hinzufügen</h2><input type="search" id="q" placeholder="Kartenname, deutsch oder englisch" aria-label="Karte suchen" value="${esc(query)}"><div class="results" id="hits"></div></section>
@@ -219,7 +221,8 @@ function under(w) {
   if (w.char) l.push(`Deck von ${esc(w.char[2])}`);
   if (w.add.size) l.push('dazu ' + [...w.add].map(([i, k]) => `${k}× ${n(i)}`).join(', '));
   if (w.remove.size) l.push('ohne ' + [...w.remove].map(n).join(', '));
-  l.push(...w.words, ...w.style.words.map(esc));
+  if (w.plan) l.push('Plan: ' + esc(w.plan.name));
+  l.push(...w.goals.map(g => 'Ziel: ' + esc(g.name)), ...w.words, ...w.style.words.map(esc));
   return (l.length ? `Verstanden: ${l.join('; ')}.` : styleText.trim() ? 'Dazu erkenne ich nichts. Versuch es mit z. B. Kaiba, Kontrolle, Zombies oder Blue-Eyes.' : '') + (w.unknown.length ? ` <span class="bad">Karte nicht gefunden: ${esc(w.unknown.join(', '))}.</span>` : '');
 }
 function load(d, name) { deck = { name: name || d.name, main: new Map(d.main), extra: new Map(d.extra) }; pins = new Set(E.all(deck)); based = null; note = null; saveDeckState(); $('#dlg').close(); go('build'); }
