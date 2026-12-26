@@ -170,15 +170,16 @@ async function runBuild(next) {
 // ------------------------------------------------------------ KI-Hilfe
 const AIMODE = [['off', 'Aus', 'Der Assistent baut allein, wie bisher.'], ['chat', 'Selbst kopieren', 'Du kopierst eine fertige Anfrage in deinen Chat und fügst die Antwort hier ein. Geht in jedem Browser.'], ['ext', 'Mit Erweiterung', 'Die Erweiterung öffnet den Chat, trägt die Anfrage ein und holt dich mit der Antwort zurück. Du klickst dort nur auf Senden und Kopieren.']];
 const AIS = { chatgpt: ['ChatGPT', 'https://chatgpt.com/'], gemini: ['Gemini', 'https://gemini.google.com/app'] };
-let aiMode = store.get('ai', 'off'), aiWho = store.get('aiwho', 'chatgpt'), aiOpen = false, aiSay = '', aiAnswer = '', aiExt = '';
+let aiMode = store.get('ai', 'off'), aiWho = store.get('aiwho', 'chatgpt'), aiOpen = false, aiSay = '', aiAnswer = '', aiExt = '', aiSame = store.get('aisame', true);
+const EXT = 1.1; // neueste Fassung der Erweiterung
 if (!AIMODE.some(m => m[0] === aiMode)) aiMode = 'off'; if (!AIS[aiWho]) aiWho = 'chatgpt';
 function aiHtml() {
   const wish = styleText.trim(), [who, url] = AIS[aiWho], paste = `<label for="aians" class="hint">Antwort hier einfügen, das Deck entsteht sofort</label><textarea id="aians">${esc(aiAnswer)}</textarea>`;
   const body = aiMode === 'chat' ? `<div class="row"><button class="primary ainow" id="aicopy" ${wish ? '' : 'disabled'}>Anfrage kopieren</button><a href="${url}" target="_blank" rel="noopener">${who} öffnen</a></div>${paste}`
-    : aiMode === 'ext' ? aiExt ? `<div class="row"><button class="primary ainow" id="aiask" ${wish ? '' : 'disabled'}>Mit ${who} bauen</button></div><p class="hint" id="aisay" role="status">${esc(aiSay || 'Erweiterung ist aktiv.')}</p>`
+    : aiMode === 'ext' ? aiExt ? `<div class="row"><button class="primary ainow" id="aiask" ${wish ? '' : 'disabled'}>Mit ${who} bauen</button></div><p class="hint" id="aisay" role="status">${esc(aiSay || 'Erweiterung ist aktiv.')}</p>${parseFloat(aiExt) < EXT ? '<p class="hint">Es gibt eine neue Fassung der Erweiterung, die denselben Chat wiederverwendet: <a href="deck-balancer-erweiterung.zip" download>herunterladen</a>, den Inhalt deines Ordners damit ersetzen und auf der Erweiterungsseite des Browsers auf Neu laden klicken.</p>' : ''}`
       : `<p class="hint">Die Erweiterung ist noch nicht installiert. So geht es in Chrome, Edge und Opera am PC:</p><ol class="hint"><li><a href="deck-balancer-erweiterung.zip" download>Erweiterung herunterladen</a> und die ZIP-Datei entpacken.</li><li>Öffne <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>, Opera: <code>opera://extensions</code>) und schalte den Entwicklermodus ein.</li><li>Klicke auf „Entpackte Erweiterung laden“ und wähle den entpackten Ordner.</li><li>Lade diese Seite neu.</li></ol>` : '';
   return `<section><h2>KI-Hilfe</h2><details id="aiset" ${aiOpen ? 'open' : ''}><summary>Einstellung: ${AIMODE.find(m => m[0] === aiMode)[1]}${aiMode === 'off' ? '' : ', ' + who}</summary><div class="aiopts">${AIMODE.map(m => `<label><input type="radio" name="ai" value="${m[0]}" ${m[0] === aiMode ? 'checked' : ''}><span><b>${m[1]}</b><small>${m[2]}</small></span></label>`).join('')}</div>
-    ${aiMode === 'off' ? '' : `<label class="hint">Welche KI? <select id="aiwho">${Object.entries(AIS).map(([k, v]) => `<option value="${k}" ${k === aiWho ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>`}</details>
+    ${aiMode === 'off' ? '' : `<label class="hint">Welche KI? <select id="aiwho">${Object.entries(AIS).map(([k, v]) => `<option value="${k}" ${k === aiWho ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>${aiMode === 'ext' ? `<label class="chip"><input type="checkbox" id="aisame" ${aiSame ? 'checked' : ''}>Immer denselben Chat nutzen</label>` : ''}`}</details>
     ${body}${aiMode !== 'off' && !wish ? '<p class="hint">Beschreibe zuerst oben dein Wunschdeck.</p>' : ''}</section>`;
 }
 function aiPrompt() {
@@ -193,12 +194,13 @@ function aiBind() {
   $('#aiset').ontoggle = e => { aiOpen = e.target.open; };
   $$('[name=ai]').forEach(e => { e.onchange = () => { aiMode = e.value; aiSay = ''; store.set('ai', aiMode); viewBuild(); }; });
   if ($('#aiwho')) $('#aiwho').onchange = e => { aiWho = e.target.value; store.set('aiwho', aiWho); viewBuild(); };
+  if ($('#aisame')) $('#aisame').onchange = e => { aiSame = e.target.checked; store.set('aisame', aiSame); };
   if ($('#aicopy')) $('#aicopy').onclick = () => copy(aiPrompt(), 'Anfrage kopiert. Füge sie jetzt in deinen Chat ein.');
   if ($('#aians')) $('#aians').oninput = e => { aiAnswer = e.target.value; if (/^\s*insertFromPaste/.test(e.inputType || '')) aiTake(aiAnswer); };
   if ($('#aiask')) $('#aiask').onclick = async () => {
-    const text = aiPrompt(); try { await navigator.clipboard.writeText(text); } catch { /* nur Reserve, falls das Eintragen nicht klappt */ }
+    const text = (aiSame ? 'Neue Aufgabe: Vergiss alle früheren Decks aus diesem Chat.\n\n' : '') + aiPrompt(); try { await navigator.clipboard.writeText(text); } catch { /* nur Reserve, falls das Eintragen nicht klappt */ }
     aiSay = `Mach in ${AIS[aiWho][0]} weiter: erst Senden, dann bei der Antwort Kopieren.`; $('#aisay').textContent = aiSay;
-    window.postMessage({ db: 'ask', prompt: text, ai: aiWho }, location.origin);
+    window.postMessage({ db: 'ask', prompt: text, ai: aiWho, fresh: !aiSame }, location.origin);
   };
 }
 window.addEventListener('message', e => { // Nachrichten der Erweiterung
