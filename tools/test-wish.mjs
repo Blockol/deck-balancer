@@ -55,5 +55,11 @@ for (const [t, race] of [['Roboter', 'Machine'], ['Dino', 'Dinosaur'], ['Krieger
 }
 for (const v of [1, 2]) { const [, d] = go('Zombies mit Spiegelkraft', v), m = num(d, c => !c.kind && c.race === 'Zombie'); if (m < 12 || !num(d, c => c.en === 'Mirror Force')) bad.push('Zombies mit Spiegelkraft: nur ' + m + ' Zombies'); }
 for (const [t, x] of [['Dino-Deck mit Glücksspiel', ''], ['Dino-Deck Glücksspiel', 'glücksspiel'], ['Dino-Deck ausgelegt auf Ausrüstungszauber', '']]) if (W.parseWish(t).ignored.join() !== x) bad.push('Nicht-verstanden-Hinweis falsch: ' + t);
+// Ein genanntes Thema muss auch ohne gutes Vorbilddeck wirklich im Deck sein, auf Deutsch und Englisch (vom Nutzer gezeigt: Pinguine)
+for (const [t, a] of [['Pinguine', 'Penguin'], ['penguin', 'Penguin'], ['Maschinenwesen', 'Machina'], ['Himmelsjäger', 'Sky Striker'], ['Vampire', 'Vampire'], ['Salamangreat', 'Salamangreat'], ['Subterror', 'Subterror']]) for (const o of [{ cx: 2.5, pw: 6 }, { cx: 2, pw: 3 }]) {
+  const [, d] = go(t, 1, o), k = E.DB.arch.indexOf(a), m = num(d, c => c.arch === k || c.rela.includes(k));
+  if (m < 9) bad.push(`${t}: nur ${m} Themenkarten`); if (!E.inBand(d, { ...E.DEFAULT, ...o })) bad.push(`${t} ${o.pw}: außerhalb des Regelcodes`);
+}
+for (const t of ['Drachen', 'Krieger mit vielen starken Effekten', 'ein schnelles einfaches Deck für Anfänger', 'Magier mit Friedhof', 'ein sagenhaftes Deck']) if (W.parseWish(t).style.archs.size) bad.push('Thema falsch erkannt: ' + t);
 bad.forEach(x => console.log('FALSCH', x)); if (!bad.length) console.log('Ziele und Siegpläne in Ordnung'); n += bad.length;
 console.log('Wünsche verstanden:', ok, '/', n); process.exitCode = ok === n ? 0 : 1;

@@ -194,6 +194,27 @@ for i, c in enumerate(raw):
         bad.append(i)
     if c["race"] == "Equip" and re.search(r"equip (only )?(this card )?to[^.]*(\"|Level|Fusion|Synchro|Xyz|Link|Ritual|Normal|Spirit|Gemini|equipped with)|with an ATK of|(Fusion|Ritual) Monster in your GY", c["desc"], re.I):
         bad.append(i)  # nur für bestimmte Karten
+# Deutscher Name je Thema: der Wortanfang, den die meisten Karten des Themas gemeinsam haben und sonst kaum eine („pinguin“, „maschinenwesen“)
+def stems(deutsch):
+    low, by = [x.lower() for x in deutsch], {}
+    for i, c in enumerate(raw):
+        if c.get("archetype") and low[i]: by.setdefault(c["archetype"], []).append(i)
+    skip = re.compile(r"^(beschworen|gefahr|anlauf|sechs|sagenhaft|flink|heroisch|markiert|kubisch|nordisch|runisch|priesterlich|vulkanisch|befall|wappe|majestätisch|niederträchtig|verpuppt|herold)$")
+    res = [""] * len(ARCH)
+    for a, l in by.items():
+        if len(l) < 4: continue
+        cnt = {}
+        for i in l:
+            s = low[i]
+            for x in {s[m.start():e] for m in re.finditer(r"(?<![a-zäöüß])[a-zäöüß]", s) for e in range(m.start() + 5, min(len(s), m.start() + 24) + 1)}: cnt[x] = cnt.get(x, 0) + 1
+        for x, n in sorted(cnt.items(), key=lambda y: (-len(y[0]), -y[1])):
+            if n < len(l) * .3 or not re.search(r"[a-zäöüß]$", x): continue
+            n = sum(x in low[i] for i in l)                     # auch mitten im Wort: Kaiserpinguin
+            if n < len(l) * .6 or n < sum(x in s for s in low) * .7: continue
+            x = re.sub(r"(?<=[a-zäöüß]{5})(es|er|en|e|s|n)$", "", re.sub(r"^((der|die|das|des) )+|( [a-zäöüß]{1,3})+$", "", x))
+            if len(x) >= 5 and not skip.match(x) and a.lower() not in x: res[ARCH.index(a)] = x
+            break
+    return res
 out = []
 for k, (d, main, extra) in enumerate(decks):
     flat = lambda q: [v for i, n in q.items() for v in (i, n)]
@@ -205,7 +226,7 @@ def dump(name, o):
     print(name, os.path.getsize(os.path.join(OUT, name)) // 1024, "KB")
 os.makedirs(OUT, exist_ok=True)
 dump("cards.json", {"date": datetime.date.today().isoformat(), "flags": FLAGS + ["tuner"], "frames": FRAMES,
-                    "races": RACES, "attr": ATTR, "arch": ARCH, "cxCuts": cc, "pwCuts": pc, "cards": cards,
+                    "races": RACES, "attr": ATTR, "arch": ARCH, "archde": stems([(de.get(c["id"]) or {}).get("name", "") for c in raw]), "cxCuts": cc, "pwCuts": pc, "cards": cards,
                     "rel": rel, "rela": rela, "txr": txr, "txa": txa, "aid": aid, "special": sorted(set(bad)),
                     "alts": [v for k, i in idx.items() if k != raw[i]["id"] for v in (k, i)]})
 dump("texts.json", texts)

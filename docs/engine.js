@@ -11,7 +11,7 @@ export const TOL = [{ n: 'Streng', cx: .35, pw: 6 }, { n: 'Normal', cx: .6, pw: 
 export function init(c, d) {
   const F = {};
   c.flags.forEach((f, k) => { F[f] = 1 << k; });
-  DB.F = F; DB.date = c.date; DB.arch = c.arch; DB.races = c.races; DB.attr = c.attr; DB.cxCuts = c.cxCuts; DB.pwCuts = c.pwCuts;
+  DB.F = F; DB.date = c.date; DB.arch = c.arch; DB.archde = c.archde || []; DB.races = c.races; DB.attr = c.attr; DB.cxCuts = c.cxCuts; DB.pwCuts = c.pwCuts;
   DB.cards = c.cards.map((a, i) => {
     const frame = c.frames[a[3]];
     return { i, id: a[0], en: a[1], de: a[2] || a[1], frame, race: c.races[a[4]], attr: c.attr[a[5]], lv: a[6], atk: a[7], def: a[8],
@@ -145,7 +145,7 @@ export const KINDS = [
 ];
 export const isKind = (c, k) => c.kind === k[3] && c.race === k[4];
 export function parseStyle(text) {
-  const s = { flags: {}, quota: [0, 0, 0], races: new Set(), attrs: new Set(), archs: new Set(), mech: 0, words: [], level: '', kinds: [] };
+  const s = { flags: {}, quota: [0, 0, 0], races: new Set(), attrs: new Set(), archs: new Set(), mech: 0, words: [], level: '', kinds: [], seen: '' };
   let t0 = ' ' + String(text || '').toLowerCase() + ' ';
   for (const k of KINDS) if (k[1].test(t0)) { s.kinds.push(k); t0 = t0.replace(k[1], ' '); }
   const t = t0;
@@ -163,6 +163,8 @@ export function parseStyle(text) {
   for (const [a, i] of archs.sort((x, y) => y[0].length - x[0].length)) if (rest.includes(a) && new RegExp(`(^|[^a-zäöü])${esc(a)}s?([^a-zäöü]|$)`).test(rest) && !RACE[a]) {
     add(DB.arch[i]); rest = rest.replace(a, ' ');
   }
+  DB.stems ||= DB.archde.map((a, i) => [a, i]).filter(([a]) => a && !RACE[a]).sort((x, y) => y[0].length - x[0].length); // deutsche Themennamen
+  for (const [a, i] of DB.stems) if (rest.includes(a)) { const m = rest.match(new RegExp(`(^|[^a-zäöüß])(${esc(a)}[a-zäöüß]*)`)); if (m) { add(DB.arch[i]); s.seen += ' ' + m[2]; rest = rest.replace(m[2], ' '); } }
   for (const k in RACE) if (new RegExp(`(^|[^a-zäöü])${k}`).test(rest) && !s.races.has(RACE[k])) { s.races.add(RACE[k]); s.words.push(k[0].toUpperCase() + k.slice(1)); }
   for (const k in ATT) if (rest.includes(k)) { s.attrs.add(ATT[k]); s.words.push(k[0].toUpperCase() + k.slice(1)); }
   [/fusion/, /ritual/, /synchro/, /xyz/, /pend[eu]l/, /\blink/].forEach((re, j) => { if (re.test(t)) { s.mech |= 1 << j; s.words.push(MECH[j]); } });
@@ -186,11 +188,18 @@ function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; 
 
 /** Füllt ein Deck auf. seed = {main, extra} mit festen Karten, style = parseStyle(...), variant = Zahl für andere Ergebnisse. */
 export function build(seed, r, style, variant = 1, opt = {}) {
-  let best = null;
+  let best = null, t0 = Date.now();
   for (let pick = 0; pick < 4; pick++) {                                // passt das Ergebnis nicht zum Regelcode, das nächste Vorbild probieren
     const d = buildOnce(seed, r, style, variant, { ...opt, pick }), t = target(r), e = distance(d, t);
     if (!best || inBand(d, r) || e < best.e) best = { d, e };
     if (inBand(d, r) || !d.baseDeck || (opt.plan && opt.plan.only)) break;
+  }
+  // Thema liegt außerhalb des Regelcodes: stärker ausgleichen, aber ein Kern aus Themenkarten bleibt
+  if (style.archs.size && !opt.start && !(opt.plan && opt.plan.only)) for (const core of [16, 12, 9]) for (const pick of [0, 1]) {
+    if (inBand(best.d, r) || Date.now() - t0 > 3000) break;
+    const d = buildOnce(seed, r, style, variant, { ...opt, pick, core }), e = distance(d, target(r));
+    if (inBand(d, r) || e < best.e) best = { d, e };
+    if (!d.baseDeck) break;
   }
   return best.d;
 }
@@ -214,14 +223,18 @@ function buildOnce(seed, r, style, variant, opt) {
   const anchor = new Map();
   for (const i of fixed) anchor.set(i, 3);
   let baseDeck = null;
+  const inTheme = c => style.archs.has(c.arch) || c.rela.some(a => style.archs.has(a)); let alone = false; // alone: Thema ohne brauchbares Vorbild
   if (start) { for (const i of all(start)) if (ok[i] && !anchor.has(i)) anchor.set(i, .8); } else if (!fixed.size || style.races.size || style.archs.size) {
     const ranked = DB.decks.map(d => {
       let st = 0, bad = 0, n = 0;
       for (const m of [d.main, d.extra]) for (const [i, k] of m) { st += sScore[i] * k; n += k; if (!ok[i]) bad += k; }
       let mon = 0, mine = 0; if (style.races.size) for (const [i, k] of d.main) if (!C[i].kind) { mon += k; if (style.races.has(C[i].race)) mine += k; }
       const off = style.races.size && mine < mon * .5 ? 5 : 0;          // ein Dino-Deck muss überwiegend Dinos haben
-      return { d, v: st / n * 2.2 - off - distance(d, T) * .8 - bad / n * 5 - (d.pile ? 6 : 0) + rand() * .7 };
-    }).sort((a, b) => b.v - a.v);
+      let tm = 0, other = 0; if (style.archs.size) for (const [i, k] of d.main) if (style.archs.has(C[i].arch)) tm += k; else if (C[i].arch && !inTheme(C[i])) other += k;
+      return { d, tm: !style.archs.size || (tm >= 8 && tm >= other), v: st / n * 2.2 - off - distance(d, T) * .8 - bad / n * 5 - (d.pile ? 6 : 0) + rand() * .7 };
+    }).filter(x => x.tm).sort((a, b) => b.v - a.v);
+    // Nur Vorbilder in erreichbarer Nähe: ein Pinguin-Deck vom Schulhof hilft nicht bei Stärke 6
+    if (style.archs.size && !ranked.some(x => distance(x.d, T) < 6)) { alone = true; ranked.length = 0; for (const c of C) if (ok[c.i] && style.archs.has(c.arch)) anchor.set(c.i, .8); }
     baseDeck = ranked[opt.pick] && ranked[opt.pick].d;
     if (baseDeck) for (const i of all(baseDeck)) if (ok[i]) anchor.set(i, .8);
   }
@@ -267,6 +280,15 @@ function buildOnce(seed, r, style, variant, opt) {
     plan = { only: false, skip: new Set(), ...plan, groups: plan ? plan.only ? plan.groups : [...groups, ...plan.groups] : groups };
   }
 
+  // Kein echtes Deck als Vorbild: dann kommt das Thema direkt aus den Kartentexten
+  if (alone && !(plan && plan.only) && [...lead].reduce((s, [i, n]) => s + (inTheme(C[i]) ? n : 0), 0) < 8) {
+    const l = C.filter(c => ok[c.i] && inTheme(c) && c.frame !== 'normal' && (c.race !== 'Equip' || wearable(c))).map(c => [c, noise[c.i] * (variant > 1 ? 1.5 : .3) + Math.min(DB.df[c.i], 6) * .15 + (style.archs.has(c.arch) ? 1 : 0) - Math.abs(c.pw - wantPw) * .2 - Math.abs(c.cx - wantCx) * .15]).sort((a, b) => b[1] - a[1]);
+    const name = [...style.archs].map(a => DB.arch[a]).join(' und '), many = c => !c.kind && c.lv >= 5 ? 1 : c.kind ? 2 : 3;
+    const g = [[name, 21, l.filter(([c]) => !c.extra).slice(0, 14).map(([c]) => [c.en, many(c)])], [name + ' im Extra Deck', 5, l.filter(([c]) => c.extra).slice(0, 5).map(([c]) => [c.en, 1])]].filter(x => x[2].length);
+    plan = { only: false, skip: new Set(), ...plan, groups: [...(plan ? plan.groups : []), ...g] };
+    for (const x of g) for (const [n] of x[2]) named.set(n, 1);
+  }
+
   // Nachbarschaft: echte Decks, die dem aktuellen Stand ähneln
   function neighbours() {
     const w = new Map(anchor);
@@ -284,7 +306,7 @@ function buildOnce(seed, r, style, variant, opt) {
   }
   let near = [], use, copies, quota = [20, 12, 8];
   function refresh() {
-    near = neighbours(); use = new Float32Array(C.length); copies = new Float32Array(C.length);
+    have = new Set([...[...main.keys()].map(i => C[i]), ...team].filter(c => !c.kind).map(c => c.race)); near = neighbours(); use = new Float32Array(C.length); copies = new Float32Array(C.length);
     let W = 0; const q = [0, 0, 0];
     for (const [d, w] of near) {
       W += w;
@@ -311,10 +333,14 @@ function buildOnce(seed, r, style, variant, opt) {
   };
   const heavy = c => !c.kind && c.lv >= 5 && !(c.fl & F.sp_self) && !c.frame.includes('ritual');
   const limit = c => Math.min(3, c.ban[r.ban]);
-  const usable = c => { if (!wearable(c)) return false; if (plan && named.has(c.en)) return true;                                                  // ergibt die Karte in diesem Deck Sinn?
+  let have = new Set();                                                  // Typen der Monster, die dieses Deck wirklich spielt
+  const usable = c => { if (!wearable(c)) return false;
+    if (c.kind && c.needR.length && !lead.has(c.i) && !fixed.has(c.i) && have.size && !c.needR.some(x => have.has(x))) return false;
+    if (style.archs.size && !c.kind && c.arch && !archs.has(c.arch) && !lead.has(c.i) && (alone || use[c.i] < .15) && !c.rela.some(a => archs.has(a))) return false; // Monster fremder Themen if (plan && named.has(c.en)) return true;                                                  // ergibt die Karte in diesem Deck Sinn?
     if (c.frame.includes('ritual') || (c.kind === 1 && c.race === 'Ritual')) return use[c.i] > .2 || linked.has(c.i);
     if (c.frame === 'normal' && c.lv <= 4 && c.atk < 1400 && use[c.i] < .2 && !linked.has(c.i)) return false;
     if (c.rel.length && use[c.i] < .1 && !c.rel.some(j => main.has(j) || extra.has(j)) && !archs.has(c.arch)) return false;
+    if (style.archs.size && c.kind && c.arch && !archs.has(c.arch) && c.rela.includes(c.arch) && !lead.has(c.i) && (alone || use[c.i] < .35)) return false; // Zauber und Fallen für fremde Themen
     return true;
   };
   function counts() { const q = [0, 0, 0]; let h = 0; for (const [i, n] of main) { q[C[i].kind] += n; if (heavy(C[i])) h += n; } return { q, h }; }
@@ -383,16 +409,20 @@ function buildOnce(seed, r, style, variant, opt) {
 
   // Extra Deck: nur, was das Main Deck auch beschwören kann
   function summonable(c) {
+    if (style.archs.size && c.arch && !archs.has(c.arch) && !lead.has(c.i) && DB.df[c.i] < 15 && (alone || use[c.i] < .35)) return false;
+    const M = [...main].map(([i, n]) => [C[i], n]).filter(([m]) => !m.kind), cnt = f => M.reduce((s, [m, n]) => s + (f(m) ? n : 0), 0);
+    if (/synchro|xyz|link/.test(c.frame) && ((c.needR.length && cnt(m => c.needR.includes(m.race)) < 4) || (c.needA.length && cnt(m => c.needA.includes(m.attr)) < 4))) return false; // Material laut Kartentext
     const lv = new Map(); let tuner = 0, fuse = 0, mon = 0;
     for (const [i, n] of main) { const m = C[i]; if (m.fl & F.tuner) tuner += n; if (m.fl & F.fuse) fuse += n; if (!m.kind) { mon += n; lv.set(m.lv, (lv.get(m.lv) || 0) + n); } }
-    if (c.frame.includes('synchro')) return tuner >= 2;
-    if (c.frame.includes('xyz')) return (lv.get(c.lv) || 0) >= 5 || use[c.i] > .35;
+    if (c.frame.includes('synchro')) return tuner >= 2 && M.some(([t]) => t.fl & F.tuner && M.some(([m, n]) => m !== t && (t.lv + m.lv === c.lv || (n > 1 && t.lv + 2 * m.lv === c.lv))));
+    if (c.frame.includes('xyz')) return cnt(m => m.lv === c.lv && (!c.needR.length || c.needR.includes(m.race))) >= 5 || (use[c.i] > .35 && ((lv.get(c.lv) || 0) >= 2 || c.lv >= 10));
     if (c.frame.includes('link')) return c.year <= ERAS[r.era][0] && mon >= 12;
     if (c.frame.includes('fusion') && c.rela.length && !c.rel.some(j => main.has(j)) && !c.rela.some(a => [...main.keys()].some(j => C[j].arch === a))) return false; // Material eines fremden Themas
-    if (c.frame.includes('fusion')) return c.rel.some(j => main.has(j)) || c.rela.some(a => { let k = 0; for (const [i, n] of main) if (C[i].arch === a) k += n; return k >= 4; }) || (fuse >= 1 && use[c.i] > .25);
+    if (c.frame.includes('fusion')) return c.rel.some(j => main.has(j)) || c.rela.some(a => { let k = 0; for (const [i, n] of main) if (C[i].arch === a) k += n; return k >= 4; }) || (fuse >= 1 && use[c.i] > .25 && !alone);
     return true;
   }
   refresh();
+  if (style.archs.size) for (const c of C) if (c.extra && ok[c.i] && inTheme(c)) sScore[c.i] += .5;
   const pool = C.filter(c => c.extra && ok[c.i] && !extra.has(c.i) && (use[c.i] > .04 || sScore[c.i] > 1.4 || archs.has(c.arch)) && summonable(c)).map(c => [c, value(c)]).sort((a, b) => b[1] - a[1]);
   let avgX = 0, W = 0; for (const [d, w] of near) { avgX += w * size(d.extra); W += w; }
   const wantX = start ? Math.max(size(extra), Math.min(15, size(start.extra))) : Math.min(15, Math.round(style.mech & ~2 ? Math.max(12, avgX / (W || 1)) : avgX / (W || 1)));
@@ -403,19 +433,22 @@ function buildOnce(seed, r, style, variant, opt) {
   const err = d => errRaw(rawOf('cx', d), rawOf('pw', d));
   const cand = C.filter(c => !c.extra && ok[c.i] && usable(c)).map(c => [c, value(c)]).sort((a, b) => b[1] - a[1]).slice(0, 700);
   const deck = { main, extra };
-  const gain = start || lead.size ? 40 : 12;
+  const gain = start || lead.size ? 40 : opt.core ? 60 : 12;
+  const themeN = () => { let n = 0; for (const [i, k] of main) if (inTheme(C[i])) n += k; return n; };
   let swaps = 0;
   while (err(deck) > 0 && swaps < 45) {
     const e0 = err(deck); let best = null, bs = 0;
+    const tn = opt.core ? themeN() : 0;
     const { h, q } = counts(), x0 = rawOf('cx', deck), y0 = rawOf('pw', deck), per = 40 / 52 / size(main);
     for (const m of [main, extra]) for (const [i, n] of [...m]) {
       if (fixed.has(i) || (keep.has(i) && !role.has(i))) continue;
       const c = C[i], loss = value(c), same = role.get(i);               // wichtige Karten nur gegen solche mit derselben Aufgabe
       const w = n * (m === extra ? .8 / 52 : per);                        // ein Tausch ändert die Rohwerte linear, das spart die ganze Neuberechnung
       if (m === extra && !same) { const g = (e0 - errRaw(x0 - c.cx * w, y0 - c.pw * w)) * gain - Math.max(0, loss) * .5; if (g > bs) { bs = g; best = [m, i, null, 0]; } }
-      const opts = same ? same.filter(([o]) => o.extra === c.extra).map(([o]) => [o, value(o)]) : m === extra ? pool : cand;
+      const stay = opt.core && m === main && inTheme(c) && tn - n < opt.core; // Kern des Themas bleibt
+      const opts = same && !(opt.core && !lead.size) ? same.filter(([o]) => o.extra === c.extra).map(([o]) => [o, value(o)]) : m === extra ? pool : cand;
       for (const [o, v] of opts) {
-        if (o.i === i || m.has(o.i) || (o.kind !== c.kind && (!same || (!c.kind && !(plan && plan.only) && q[0] - n < minMon))) || limit(o) < n || (heavy(o) && !heavy(c) && h + n > 6)) continue;
+        if (o.i === i || m.has(o.i) || (stay && !inTheme(o)) || (o.kind !== c.kind && (!same || (!c.kind && !(plan && plan.only) && q[0] - n < minMon))) || limit(o) < n || (heavy(o) && !heavy(c) && h + n > 6)) continue;
         const g = (e0 - errRaw(x0 + (o.cx - c.cx) * w, y0 + (o.pw - c.pw) * w)) * gain - Math.max(0, loss - v) * .6;
         if (g > bs) { bs = g; best = [m, i, o.i, n]; }
       }

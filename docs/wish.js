@@ -120,7 +120,7 @@ export function parseWish(text) {
   w.style = parseStyle(clean.join(' ').replace(/\b(mehr|weniger|viele)\b[^.,;]*?\b(kombos?|combos?|fallen|fallenkarten)\b/g, ' '));
   if (w.noKinds.length) w.words.push(...w.noKinds.map(k => 'ohne ' + k[2]));
   // Ehrlich sagen, welche Wörter keine Wirkung haben
-  const known = w.style.words.join(' ').toLowerCase();
+  const known = (w.style.words.join(' ') + w.style.seen).toLowerCase();
   if (!w.plan) w.ignored = [...new Set(clean.join(' ').split(' '))].filter(x => x.length > 3 && !FILL.has(x) && !STOP.test(x) && !SMALL.test(x) && !known.includes(x) && !parseStyle(x).any && !KINDS.some(k => k[1].test(x)));
   const theme = w.style.races.size + w.style.archs.size + w.style.attrs.size;
   w.changes = w.noKinds.length > 0 || (w.style.kinds.length > 0 && !theme) || w.add.size + w.remove.size + Math.abs(w.cx) + Math.abs(w.pw) + w.quota.filter(Boolean).length + w.goals.length > 0;
