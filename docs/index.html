@@ -6,14 +6,15 @@
 <title>Deck Balancer – ausgeglichene Yu-Gi-Oh!-Decks</title>
 <meta name="description" content="Decks bauen und finden, die zueinander passen. Ein gemeinsamer Regelcode sorgt für faire Duelle.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='40 40 120 120'><rect x='40' y='40' width='120' height='120' rx='22' fill='%231c4fc0'/><path d='M50 62h27l16 16v44l-16 16H50zM64 76v48h7l8-8V84l-8-8zM107 62h30l13 12v18l-8 8 8 8v18l-13 12h-30zM121 75v18h10l5-5v-8l-5-5zM121 107v18h10l5-5v-8l-5-5z' fill='white' fill-rule='evenodd'/></svg>">
-<meta name="version" content="0f1d80d346">
-<script type="importmap">{"imports": {"./ai.js": "./ai.js?v=0f1d80d346", "./engine.js": "./engine.js?v=0f1d80d346", "./live.js": "./live.js?v=0f1d80d346", "./plans.js": "./plans.js?v=0f1d80d346", "./wish.js": "./wish.js?v=0f1d80d346"}}</script>
-<link rel="stylesheet" href="style.css?v=0f1d80d346">
+<meta name="version" content="e092b0929e">
+<script type="importmap">{"imports": {"./account.js": "./account.js?v=e092b0929e", "./ai.js": "./ai.js?v=e092b0929e", "./engine.js": "./engine.js?v=e092b0929e", "./live.js": "./live.js?v=e092b0929e", "./plans.js": "./plans.js?v=e092b0929e", "./wish.js": "./wish.js?v=e092b0929e"}}</script>
+<link rel="stylesheet" href="style.css?v=e092b0929e">
 </head>
 <body>
 <header class="top">
   <div class="rays"></div>
   <svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="eg" x2="0" y2="1"><stop stop-color="#1c6fe0"/><stop offset="1" stop-color="#43209a"/></linearGradient></defs><g fill="none" stroke-linejoin="round"><path d="M96 14A86 86 0 0 0 15 84L4 97h26a70 70 0 0 1 66-65zM104 14a86 86 0 0 1 81 70l11 13h-26a70 70 0 0 0-66-65zM96 186a86 86 0 0 1-81-70L4 103h26a70 70 0 0 0 66 65zM104 186a86 86 0 0 0 81-70l11-13h-26a70 70 0 0 1-66 65z" fill="url(#eg)" stroke="#8fe6ff" stroke-width="2.5"/><path d="M50 62h27l16 16v44l-16 16H50zM64 76v48h7l8-8V84l-8-8zM107 62h30l13 12v18l-8 8 8 8v18l-13 12h-30zM121 75v18h10l5-5v-8l-5-5zM121 107v18h10l5-5v-8l-5-5z" fill="#f1f6ff" fill-rule="evenodd" stroke="#63e2ff" stroke-width="2"/></g></svg>
+  <button id="acct">Anmelden</button>
   <h1 class="logo">Deck Balancer</h1>
   <nav role="tablist" aria-label="Bereiche">
     <button role="tab" data-tab="build">Deck bauen</button>
@@ -75,6 +76,6 @@
 </div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=0f1d80d346"></script>
+<script type="module" src="app.js?v=e092b0929e"></script>
 </body>
 </html>

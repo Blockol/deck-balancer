@@ -36,7 +36,7 @@ button.primary:not(.card) { background: var(--cyan); } button.primary:hover::bef
 button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
-input[type=text], input[type=search], select, textarea { background: linear-gradient(#12162a, #262b45); border: 1.5px solid var(--edge); border-radius: 2px; padding: 9px 11px; width: 100%; }
+input[type=text], input[type=search], input[type=password], select, textarea { background: linear-gradient(#12162a, #262b45); border: 1.5px solid var(--edge); border-radius: 2px; padding: 9px 11px; width: 100%; }
 select option { background: #14182c; }
 textarea { resize: vertical; min-height: 78px; }
 ::placeholder { color: #9fb0d0; }
@@ -55,6 +55,12 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 24px; border: 0; bord
 nav { position: relative; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
 nav button { min-width: 158px; }
 nav button[aria-selected=true]::before { background: linear-gradient(#2a86d8, #123d85) !important; } nav button[aria-selected=true] { background: #c9f4ff !important; }
+
+/* Account */
+#acct { position: absolute; z-index: 2; top: 14px; right: 20px; padding: 7px 16px; font-size: 1rem; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#acct.in { font-variant: normal; } #acct.in::before { background: linear-gradient(#17604a, #0b2f2b); }
+.acctform { display: grid; gap: 12px; margin-top: 14px; max-width: 420px; } .acctform .check { display: flex; gap: 8px; align-items: center; } .acctform .dlgfoot { margin-top: 4px; }
+.acctbar { margin-bottom: 26px; }
 
 /* Tafeln */
 .rules, .meters, .outcome, .item, .empty { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 4px; box-shadow: inset 0 0 40px #0b1a4066; }
@@ -149,6 +155,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: .9rem; }
   .decks { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; }
 }
 @media (max-width: 520px) {
+  #acct { top: 10px; right: 10px; padding: 6px 11px; font-size: .92rem; max-width: 112px; }
   .top { padding: 12px 12px 14px; } .top svg { height: 108px; } .logo { padding: 9px 34px; } nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; } nav button { min-width: 0; padding: 9px 6px !important; }
   .cardinfo { display: block; } .cardinfo img { width: 110px; float: left; margin: 0 14px 8px 0; } .cardinfo .tx { clear: both; } .plate, .plate input { width: 100%; } .plate input { font-size: 1.05rem; }
   .bars { grid-template-columns: 1fr max-content; } .bars div { grid-column: 1 / -1; grid-row: auto; order: 0; }

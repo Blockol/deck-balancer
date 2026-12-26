@@ -2,6 +2,7 @@ import * as E from './engine.js';
 import * as L from './live.js';
 import * as W from './wish.js';
 import * as A from './ai.js';
+import * as Acc from './account.js';
 const { DB } = E, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fd.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('fd.' + k, JSON.stringify(v)); } catch { toast('Dein Browser erlaubt kein Speichern.'); } } };
@@ -73,7 +74,7 @@ function setupRules() {
     const l = store.get('codes', []), code = E.encodeRules(rules);
     if (l.some(x => x.code === code)) return toast('Diesen Code hast du schon gespeichert.');
     const n = prompt('Name für diesen Regelcode:', `Komplexität ${num(rules.cx, rules.cx % 1 ? 1 : 0)}, Stärke ${rules.pw}`);
-    if (n) { store.set('codes', [{ code, name: n }, ...l]); toast('Unter „Gespeichert“ abgelegt'); if (tab === 'mine') render(); }
+    if (n) { Acc.put('code', { code, name: n.slice(0, 200) }); toast('Unter „Gespeichert“ abgelegt'); if (tab === 'mine') render(); }
   };
 }
 
@@ -106,7 +107,7 @@ async function exportDeck(x, d) {
   if (x === 'omega') copy(await E.toOmega(d), 'Omega-Code kopiert');
   if (x === 'link') copy(`${location.origin}${location.pathname}#code=${E.encodeRules(rules)}&deck=${encodeURIComponent(await E.toOmega(d))}`, 'Deck-Link kopiert');
   if (x === 'ydk') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.toYdk(d)])); a.download = (d.name || 'deck').replace(/[^\wäöüÄÖÜß -]/g, '') + '.ydk'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e3); }
-  if (x === 'save') { store.set('decks', [{ name: d.name, y: E.toYdke(d), code: E.encodeRules(rules) }, ...store.get('decks', []).filter(o => o.name !== d.name)]); toast(`„${d.name}“ gespeichert`); }
+  if (x === 'save') { const name = d.name.slice(0, 200); Acc.put('deck', { name, y: E.toYdke(d), code: E.encodeRules(rules) }); toast(`„${name}“ gespeichert`); }
   if (x === 'vs') { $('#dlg').close(); find = { ...find, vs: { name: d.name, ...E.rate(d) }, q: '', fmt: '', n: 40, sort: 'fit' }; go('find'); }
 }
 function openCard(i, editable) {
@@ -377,19 +378,65 @@ async function judge() {
   $('#match').onclick = () => exportDeck('vs', { ...d[0], name: 'Dein Deck' });
 }
 
+// ------------------------------------------------------------ Account
+function acctState() {
+  const n = Acc.waiting();
+  return Acc.problem ? `Noch nicht abgeglichen: ${Acc.problem}${n ? ` ${n === 1 ? 'Eine Änderung wartet' : n + ' Änderungen warten'} auf diesem Gerät.` : ''}` : n ? 'Wird abgeglichen …' : 'Deine Decks sind auf allen Geräten gleich, auf denen du angemeldet bist.';
+}
+const acctBar = () => { const a = Acc.me(); return `<div class="item acctbar"><div><strong>${a ? `Angemeldet als ${esc(a.name)}` : 'Decks auf Handy und PC'}</strong><br><small>${esc(a ? acctState() : Acc.problem || 'Melde dich auf beiden Geräten mit demselben Account an, dann siehst du überall dieselben Decks.')}</small></div><button data-acct>${a ? 'Account' : 'Anmelden'}</button></div>`; };
+function setupAccount() {
+  const label = () => { const a = Acc.me(), b = $('#acct'); b.textContent = a ? a.name : 'Anmelden'; b.title = a ? 'Dein Account' : ''; b.classList.toggle('in', !!a); };
+  Acc.setup(store, () => { label(); if (tab === 'mine' && ready) render(); });
+  label(); $('#acct').onclick = () => openAccount(); Acc.sync();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) Acc.sync(); });
+  addEventListener('online', () => Acc.sync());
+}
+function openAccount(fresh = false) {
+  const d = $('#dlg'), a = Acc.me(); d.className = '';
+  d.innerHTML = a ? `<h2>${esc(a.name)}</h2><p style="margin-top:10px">${esc(acctState())}</p><p class="hint" style="margin-top:10px">Beim Abmelden verschwinden die Decks von diesem Gerät. In deinem Account bleiben sie.</p>
+    <div class="dlgfoot"><button data-out>Abmelden</button><button data-erase>Account löschen</button><button data-close>Schließen</button></div>`
+    : `<h2>${fresh ? 'Neuer Account' : 'Anmelden'}</h2><form class="acctform"><label>Benutzername<input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
+    <label>Passwort<input type="password" name="password" autocomplete="${fresh ? 'new-password' : 'current-password'}" required></label><label class="check"><input type="checkbox" name="show">Passwort anzeigen</label>
+    ${fresh ? '<p class="hint">Merke dir dein Passwort gut. Ohne E-Mail-Adresse kann es niemand zurücksetzen.</p>' : ''}${store.get('decks', []).length ? '<p class="hint">Die Decks aus diesem Browser kommen mit in den Account.</p>' : ''}<p class="bad" role="alert"></p>
+    <div class="dlgfoot"><button class="primary">${fresh ? 'Account anlegen' : 'Anmelden'}</button><button type="button" data-mode>${fresh ? 'Ich habe schon einen' : 'Neuen Account anlegen'}</button><button type="button" data-close>Schließen</button></div></form>`;
+  if (!d.open) d.showModal(); d.scrollTop = 0;
+  d.onclick = async e => {
+    if (e.target === d || e.target.closest('[data-close]')) return d.close();
+    const b = e.target.closest('button'); if (!b) return;
+    if ('mode' in b.dataset) { const n = $('[name=username]', d).value; openAccount(!fresh); $('[name=username]', d).value = n; }
+    if ('out' in b.dataset) {
+      b.disabled = true; await Acc.sync(); b.disabled = false;
+      if (!Acc.me()) { d.close(); return toast(Acc.problem); } // Sitzung war schon beendet: Decks hier behalten
+      if (Acc.waiting() && !confirm('Einige Änderungen sind noch nicht im Account und gehen beim Abmelden verloren. Trotzdem abmelden?')) return;
+      Acc.leave(); d.close(); toast('Abgemeldet');
+    }
+    if ('erase' in b.dataset && confirm(`Account „${a.name}“ mit allen Decks auf dem Server löschen? Auf diesem Gerät bleiben die Decks.`)) {
+      b.disabled = true; try { await Acc.erase(); d.close(); toast('Account gelöscht'); } catch (x) { b.disabled = false; toast(x.message); }
+    }
+  };
+  const f = $('form', d); if (!f) return;
+  f.show.onchange = () => { f.password.type = f.show.checked ? 'text' : 'password'; };
+  f.onsubmit = async e => {
+    e.preventDefault(); const go = $('.primary', f), say = $('[role=alert]', f); if (go.disabled) return; go.disabled = true; say.textContent = '';
+    try { const x = await Acc.enter(fresh ? 'register' : 'login', f.username.value, f.password.value); if (f.isConnected) d.close(); toast(`Angemeldet als ${x.name}`); }
+    catch (x) { say.textContent = x.message; go.disabled = false; }
+  };
+}
+
 // ------------------------------------------------------------ Gespeichert
 function viewMine() {
   const decks = store.get('decks', []), codes = store.get('codes', []);
-  $('#main').innerHTML = `<h2>Regelcodes</h2><div class="list">${codes.map((c, i) => `<div class="item"><div><strong>${esc(c.name)}</strong><br><small>${esc(c.code)}</small></div><button data-use="${i}">Verwenden</button><button data-dc="${i}">Löschen</button></div>`).join('') || '<p class="hint">Mit „Code merken“ legst du hier Regeln ab, die euch gefallen haben.</p>'}</div>
-    <h2>Decks</h2><div class="list">${decks.map((d, i) => `<div class="item"><span class="art" data-art="${i}"></span><div><strong>${esc(d.name)}</strong><br><small>Gespeichert mit ${esc(d.code)}</small></div><button data-od="${i}">Öffnen</button><button data-cp="${i}">Für Omega kopieren</button><button data-dd="${i}">Löschen</button></div>`).join('') || '<p class="hint">Gespeicherte Decks bleiben in diesem Browser.</p>'}</div>`;
+  $('#main').innerHTML = `${acctBar()}<h2>Regelcodes</h2><div class="list">${codes.map((c, i) => `<div class="item"><div><strong>${esc(c.name)}</strong><br><small>${esc(c.code)}</small></div><button data-use="${i}">Verwenden</button><button data-dc="${i}">Löschen</button></div>`).join('') || '<p class="hint">Mit „Code merken“ legst du hier Regeln ab, die euch gefallen haben.</p>'}</div>
+    <h2>Decks</h2><div class="list">${decks.map((d, i) => `<div class="item"><span class="art" data-art="${i}"></span><div><strong>${esc(d.name)}</strong><br><small>Gespeichert mit ${esc(d.code)}</small></div><button data-od="${i}">Öffnen</button><button data-cp="${i}">Für Omega kopieren</button><button data-dd="${i}">Löschen</button></div>`).join('') || `<p class="hint">${Acc.me() ? 'In deinem Account liegt noch kein Deck. Mit „Speichern“ unter einem Deck legst du es hier ab.' : 'Gespeicherte Decks bleiben in diesem Browser. Mit einem Account siehst du sie auch auf deinen anderen Geräten.'}</p>`}</div>`;
   $$('[data-art]').forEach(async e => { try { e.innerHTML = art(await E.parseDeck(decks[e.dataset.art].y)); } catch { /* ohne Bild */ } });
   $('#main').onclick = async e => {
     const b = e.target.closest('button'), s = b && b.dataset; if (!s || tab !== 'mine') return;
+    if ('acct' in s) openAccount();
     if (s.use) { setRules(E.decodeRules(codes[s.use].code)); toast('Regelcode übernommen'); }
     if (s.od) load(await E.parseDeck(decks[s.od].y), decks[s.od].name);
     if (s.cp) copy(decks[s.cp].y, 'Kopiert. In Omega als Clipboard-Deck importieren.');
-    if (s.dc && confirm(`„${codes[s.dc].name}“ löschen?`)) { codes.splice(s.dc, 1); store.set('codes', codes); render(); }
-    if (s.dd && confirm(`„${decks[s.dd].name}“ löschen?`)) { decks.splice(s.dd, 1); store.set('decks', decks); render(); }
+    if (s.dc && confirm(`„${codes[s.dc].name}“ löschen?`)) { Acc.remove('code', codes[s.dc].code); render(); }
+    if (s.dd && confirm(`„${decks[s.dd].name}“ löschen?`)) { Acc.remove('deck', decks[s.dd].name); render(); }
   };
 }
 
@@ -411,7 +458,7 @@ async function loadJson(u) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const p = Math.min(99, Math.round(got / EXPECT * 100)); if ($('#lb')) { $('#lb').style.width = p + '%'; $('#lp').textContent = p + ' %'; } }
   return JSON.parse(await new Blob(parts).text());
 }
-function go(t) { tab = t; render(); }
+function go(t) { tab = t; render(); if (t === 'mine') Acc.sync(); }
 function render() {
   $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   if (!ready) return;
@@ -430,7 +477,7 @@ async function readHash() {
 }
 (async () => {
   if (await outdated()) return;
-  setupRules();
+  setupRules(); setupAccount();
   const hash = location.hash;
   setRules(E.decodeRules(store.get('code', '')) || E.DEFAULT); render();
   try {

@@ -1,5 +1,7 @@
-// Vermittler für die Live-Decksuche. Leitet nur an drei feste Adressen weiter und speichert keine Decks dauerhaft.
+// Vermittler für die Live-Decksuche. Leitet nur an drei feste Adressen weiter und speichert keine gefundenen Decks dauerhaft.
+// Unter /account/ liegen die Accounts mit den gespeicherten Decks (account.js).
 const ORIGINS = [/^https:\/\/blockol\.github\.io$/, /^http:\/\/localhost(:\d+)?$/];
+import { account } from './account.js';
 const FORMATS = ['Tournament Meta Decks', 'Non-Meta Decks', 'Fun/Casual Decks', 'Structure Decks', 'Anime Decks', 'Goat Format Decks', 'Edison Format Decks', 'Genesys Decks'];
 const TTL = 600; // gleiche Suchen 10 Minuten zwischenspeichern, das schont die Quellen
 
@@ -22,10 +24,12 @@ export default {
     const origin = req.headers.get('Origin') || '', ok = ORIGINS.some(r => r.test(origin));
     const head = { 'Access-Control-Allow-Origin': ok ? origin : 'https://blockol.github.io', 'Access-Control-Expose-Headers': 'Retry-After', Vary: 'Origin' };
     const fail = (status, error, extra = {}) => Response.json({ error }, { status, headers: { ...head, ...extra } });
-    if (req.method === 'OPTIONS') return new Response(null, { headers: head });
-    if (req.method !== 'GET') return fail(405, 'Nur GET');
+    if (req.method === 'OPTIONS') return new Response(null, { headers: { ...head, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
     if (!ok) return fail(403, 'Nur für die Website Deck Balancer');
-    const to = target(new URL(req.url));
+    const url = new URL(req.url);
+    if (req.method === 'POST' && url.pathname.startsWith('/account/')) { const r = await account(req, env, url.pathname.slice(9)); return Response.json(r.body, { status: r.status, headers: { ...head, 'Cache-Control': 'no-store' } }); }
+    if (req.method !== 'GET') return fail(405, 'Nur GET');
+    const to = target(url);
     if (!to) return fail(404, 'Unbekannte Suche');
     const key = new Request(to), cache = caches.default;
     let res = await cache.match(key);

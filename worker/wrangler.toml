@@ -1,3 +1,8 @@
 name = "fair-duell"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "deck-balancer"
+database_id = "ad373b7c-79f3-4918-8de5-542d98dbaf24"

@@ -3,7 +3,7 @@ Schreibt eine Versionsnummer in die Website, damit Browser nie alten und neuen C
 import hashlib, json, os, re, runpy
 HERE = os.path.dirname(os.path.abspath(__file__)); DOCS = os.path.join(HERE, "..", "docs")
 runpy.run_path(os.path.join(HERE, "pack_extension.py"))
-mods = ["ai.js", "engine.js", "live.js", "plans.js", "wish.js"]
+mods = ["account.js", "ai.js", "engine.js", "live.js", "plans.js", "wish.js"]
 h = hashlib.sha256()
 for n in ["app.js", "style.css", *mods, "data/cards.json", "data/decks.json", "data/texts.json"]:
     h.update(open(os.path.join(DOCS, n), "rb").read().replace(b"\r\n", b"\n"))

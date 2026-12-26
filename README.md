@@ -11,6 +11,7 @@ Ein **Regelcode** (z. B. `DUELL-2SA-HZ0E`) enthält alle Einstellungen. Wer dens
 - `extension/` ist die Browser-Erweiterung dazu. Sie trägt die Anfrage ein und bringt die kopierte Antwort zurück. Senden und Kopieren bleibt beim Menschen, weil OpenAI das automatische Auslesen von Antworten verbietet. Vor jedem Hochladen `python tools/stamp.py` ausführen: packt die Erweiterung und vergibt eine Versionsnummer, damit Browser keinen alten Code behalten
 - `docs/plans.js` enthält Ziele („kein Kampfschaden“) und Siegpläne für Karten wie True Exodia, die nur auf eine bestimmte Art gewinnen
 - `docs/wish.js` versteht Wünsche wie „Deck von Kaiba mit Spiegelkraft und mehr Zauberkarten“
+- `docs/account.js` und `worker/account.js` sind die Accounts (Benutzername und Passwort). Sie halten gespeicherte Decks und Regelcodes auf allen Geräten gleich. Daten liegen in der Cloudflare-Datenbank D1 `deck-balancer`, Tabellen in `worker/schema.sql`. Das Passwort wird im Browser umgerechnet und kommt nie beim Server an, vergessene Passwörter lassen sich deshalb nicht zurücksetzen
 - `worker/` ist der Vermittler bei Cloudflare, der die Suche an YGOPRODeck, MasterDuelMeta und YugiohMeta weiterleitet. Hochladen: im Ordner `worker` `npx wrangler deploy`
 - `tools/` holt und berechnet Kartendaten und eine kleine Sammlung Beispieldecks, aus der der Deckbau-Assistent lernt
 
