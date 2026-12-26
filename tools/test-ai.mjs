@@ -35,4 +35,12 @@ assert(fit >= all * .9, `nur ${fit} von ${all} im Regelcode`);
   const x = A.buildFrom(A.readAnswer('2x True Exodia\n1x Exodia the Forbidden One\n3x Give and Take\n3x Unexpected Dai\n3x Tri-Wight\n3x Waboku\n3x Threatening Roar\n3x Infinite Impermanence\n3x One Day of Peace', q), z, q, W.planOf(z));
   assert(E.inBand(x, q)); assert(!x.main.has(n('Exodia the Forbidden One'))); assert(x.parts.find(p => p[0] === 'Gegnerisches Feld räumen')[1].reduce((s, i) => s + x.main.get(i), 0) >= 4);
   const l = x.parts.flatMap(p => p[1]); assert.equal(l.length, new Set(l).size); }
+// Auch nach dem Feinabgleich bleiben genug Monster, die die Ausrüstungen tragen (vom Nutzer gezeigt: 14 statt 16)
+for (const more of ['3x Ancient Gear Beast\n1x Ancient Gear Golem\n2x Ancient Gear Gadjiltron Dragon', '1x Mirror Force\n1x Solemn Judgment\n1x Torrential Tribute\n3x Ancient Gear Beast']) for (const cx of [2, 2.5, 3]) for (const pw of [4, 5, 6]) for (const ban of [0, 1]) {
+  const q = { ...R, cx, pw, ban }, z = W.parseWish('roboter und ausrüstungszauber');
+  const x = A.buildFrom(A.readAnswer('3x Machina Gearframe\n3x Machina Fortress\n3x Geartown\n2x Cyber Dragon\n2x Scrap Recycler\n2x Ancient Gear Catapult\n2x Ancient Gear Fortress\n2x Power of the Guardians\n1x Limiter Removal\n2x Mystical Space Typhoon\n3x Hidden Armory\n1x Tool Box\n2x Super Strident Blaze\n1x United We Stand\n1x Mage Power\n1x Premature Burial\n1x Moon Mirror Shield\n' + more, q), z, q, W.planOf(z));
+  const mon = [...x.main].reduce((s, [i, n]) => s + (C[i].kind ? 0 : n), 0);
+  const traps = [...x.main].reduce((s, [i, n]) => s + (C[i].kind === 2 ? n : 0), 0); if (more.includes('Mirror Force')) assert(traps >= 3, `nur ${traps} Fallen bei ${cx}/${pw}`);
+  assert(mon >= 16, `nur ${mon} Monster bei ${cx}/${pw}`); assert(E.inBand(x, q), `nicht im Regelcode bei ${cx}/${pw}`);
+}
 console.log('KI-Hilfe in Ordnung, im Regelcode:', fit, '/', all);

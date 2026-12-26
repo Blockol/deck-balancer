@@ -56,10 +56,12 @@ export function buildFrom(a, w, rules, plan, seed = { main: new Map(), extra: ne
   const list = [...picks].filter(([i]) => !s.main.has(i) && !s.extra.has(i)).map(([i, n]) => [DB.cards[i].en, n]), wish = new Map(list), used = new Set();
   // Aufgaben aus Siegplan und Zielen: Karten der KI haben Vorrang, aber keine Aufgabe bleibt leer
   const roles = (plan ? plan.groups : []).map(([l, want, c, loose]) => { c.forEach(x => used.add(x[0])); return [l, want, [...c.filter(x => wish.has(x[0])).map(x => [x[0], wish.get(x[0])]), ...c.filter(x => !wish.has(x[0]))], loose]; });
-  const own = list.filter(x => !used.has(x[0])), full = [...picks].reduce((x, [i, n]) => x + (DB.cards[i].extra ? 0 : n), 0), T = target(rules);
+  // Fallen nennt die KI meist zuletzt. Bis zu drei bekommen ihren Platz trotzdem zuerst, sonst fehlt der Schutz im gegnerischen Zug
+  const guard = strict || w.quota[2] < 0 ? [] : list.filter(x => !used.has(x[0]) && DB.cards.find(c => c.en === x[0]).kind === 2);
+  const own = list.filter(x => !used.has(x[0]) && !guard.includes(x)), full = [...picks].reduce((x, [i, n]) => x + (DB.cards[i].extra ? 0 : n), 0), T = target(rules);
   let best = null; const t0 = Date.now();
   for (const part of strict ? [0] : [1, .75, .5, .3, .15, 0]) {
-    const k = Math.ceil(own.length * part), ki = [['Idee der KI', 75, own.slice(0, k)], ['Idee der KI', 75, own.slice(k), true]];
+    const k = Math.ceil(own.length * part), ki = [...(guard.length ? [['Schutz im gegnerischen Zug', 3, guard, part < .5]] : []), ['Idee der KI', 75, own.slice(0, k)], ['Idee der KI', 75, own.slice(k), true], ...(guard.length ? [['Idee der KI', 75, guard, true]] : [])];
     const groups = [...roles.filter(g => !g[3]), ...ki, ...roles.filter(g => g[3])];
     const d = build(s, rules, w.style, 1, { avoid: w.remove, quota: w.quota, cx: w.cx, pw: w.pw, noKinds: w.noKinds, lead: picks, size: Math.min(60, full), plan: { only: strict, skip: strict ? plan.skip : new Set(), groups } });
     const e = distance(d, T); if (!best || inBand(d, rules) || e < best.e) best = { d, e };

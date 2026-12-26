@@ -377,7 +377,8 @@ function buildOnce(seed, r, style, variant, opt) {
       continue;
     }
     const n = use[best.i] > .08 ? Math.round(copies[best.i]) : heavy(best) ? 1 : best.kind === 2 ? 2 : 3;
-    main.set(best.i, Math.max(1, Math.min(n, limit(best), left)));
+    const most = best.kind && !(plan && plan.only) ? left - Math.max(0, minMon - counts().q[0]) : left; // Plätze für fehlende Monster freihalten
+    main.set(best.i, Math.max(1, Math.min(n, limit(best), most)));
   }
 
   // Extra Deck: nur, was das Main Deck auch beschwören kann
@@ -406,7 +407,7 @@ function buildOnce(seed, r, style, variant, opt) {
   let swaps = 0;
   while (err(deck) > 0 && swaps < 45) {
     const e0 = err(deck); let best = null, bs = 0;
-    const { h } = counts(), x0 = rawOf('cx', deck), y0 = rawOf('pw', deck), per = 40 / 52 / size(main);
+    const { h, q } = counts(), x0 = rawOf('cx', deck), y0 = rawOf('pw', deck), per = 40 / 52 / size(main);
     for (const m of [main, extra]) for (const [i, n] of [...m]) {
       if (fixed.has(i) || (keep.has(i) && !role.has(i))) continue;
       const c = C[i], loss = value(c), same = role.get(i);               // wichtige Karten nur gegen solche mit derselben Aufgabe
@@ -414,7 +415,7 @@ function buildOnce(seed, r, style, variant, opt) {
       if (m === extra && !same) { const g = (e0 - errRaw(x0 - c.cx * w, y0 - c.pw * w)) * gain - Math.max(0, loss) * .5; if (g > bs) { bs = g; best = [m, i, null, 0]; } }
       const opts = same ? same.filter(([o]) => o.extra === c.extra).map(([o]) => [o, value(o)]) : m === extra ? pool : cand;
       for (const [o, v] of opts) {
-        if (o.i === i || m.has(o.i) || (o.kind !== c.kind && !same) || limit(o) < n || (heavy(o) && !heavy(c) && h + n > 6)) continue;
+        if (o.i === i || m.has(o.i) || (o.kind !== c.kind && (!same || (!c.kind && !(plan && plan.only) && q[0] - n < minMon))) || limit(o) < n || (heavy(o) && !heavy(c) && h + n > 6)) continue;
         const g = (e0 - errRaw(x0 + (o.cx - c.cx) * w, y0 + (o.pw - c.pw) * w)) * gain - Math.max(0, loss - v) * .6;
         if (g > bs) { bs = g; best = [m, i, o.i, n]; }
       }
